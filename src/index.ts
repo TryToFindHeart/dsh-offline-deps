@@ -1,17 +1,23 @@
 /**
  * `dsh-repro-audit` — reproducibility evidence for a project.
  *
- * Three tools: repro_manifest (scan + record), repro_check (drift against a
- * recorded manifest), repro_card (Markdown + SARIF). Read-only: project code is
- * never executed; the only subprocesses are `git rev-parse` and `git status`.
+ * Five tools: repro_manifest, repro_check, repro_card, dep_archive, dep_index.
+ * An optional system-prompt section advertises the dependency index when present.
+ * A tools/result listener auto-archives after successful install commands.
+ * Read-only on project code; the only subprocesses are `git rev-parse`/`git status`.
  *
  * Function plugin — no default export.
  * @module dsh-repro-audit
  */
 
+import path from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import { DependencyArchiveRuntime, renderDependencyPrompt } from './archive.ts'
 import { Config, resolveConfig, type Config as ConfigShape } from './config.ts'
+import { captureInstall } from './dep-capture.ts'
+import { mountHostApi } from './host-api.ts'
 import { ReproAuditRuntime } from './runtime.ts'
+import { makeDepArchiveTool, makeDepIndexTool } from './tools/dep-archive.ts'
 import { makeReproCardTool } from './tools/repro-card.ts'
 import { makeReproCheckTool } from './tools/repro-check.ts'
 import { makeReproManifestTool } from './tools/repro-manifest.ts'
@@ -36,9 +42,16 @@ export { renderDriftMarkdown, renderManifestMarkdown, renderReproSarif } from '.
 export { makeReproManifestTool } from './tools/repro-manifest.ts'
 export { makeReproCheckTool } from './tools/repro-check.ts'
 export { makeReproCardTool } from './tools/repro-card.ts'
+export { makeDepArchiveTool, makeDepIndexTool } from './tools/dep-archive.ts'
+export { DependencyArchiveRuntime, renderDependencyPrompt } from './archive.ts'
+export type { ArchiveResult, ArchiveSummary, DependencyEntry, IndexQueryResult } from './archive.ts'
+export { captureInstall } from './dep-capture.ts'
+export type { CapturedInstall } from './dep-capture.ts'
+export { mountHostApi, API_PREFIX } from './host-api.ts'
+export type { HostApiOptions, HostState } from './host-api.ts'
 
 /**
- * Mount the three tools.
+ * Mount the five tools plus optional index prompt and auto-archive listener.
  * @param ctx - the plugin context (host).
  * @param config - raw plugin config.
  */
@@ -50,7 +63,56 @@ export function apply(ctx: Context, config: ConfigShape): void {
     return
   }
   const runtime = new ReproAuditRuntime({ config: resolved })
+  const dependencyArchive = new DependencyArchiveRuntime({ config: resolved })
+
+  // `section.text` is synchronous; keep a refreshed snapshot of the index summary.
+  let promptText = ''
+  const refreshPrompt = (): void => {
+    void Promise.all([
+      dependencyArchive.summary(),
+      dependencyArchive.query({ limit: 40 }),
+    ]).then(([summary, query]) => {
+      promptText = renderDependencyPrompt(summary, query.entries)
+    })
+  }
+  refreshPrompt()
+
+  // Host routes back the settings-page UI (state / config / archive).
+  mountHostApi(ctx, { config, dependencyArchive, onChanged: refreshPrompt })
+
   ctx.effect(() => ctx.tools.register(makeReproManifestTool(runtime)), 'repro-audit: repro_manifest tool')
   ctx.effect(() => ctx.tools.register(makeReproCheckTool(runtime)), 'repro-audit: repro_check tool')
   ctx.effect(() => ctx.tools.register(makeReproCardTool()), 'repro-audit: repro_card tool')
+  ctx.effect(() => ctx.tools.register(makeDepArchiveTool(dependencyArchive)), 'repro-audit: dep_archive tool')
+  ctx.effect(() => ctx.tools.register(makeDepIndexTool(dependencyArchive)), 'repro-audit: dep_index tool')
+
+  // Advertise the dependency index in the session when one has been built.
+  if (resolved.autoArchivePrompt) {
+    ctx.inject(['systemPrompt'], (ctx) => {
+      ctx.effect(() => ctx.systemPrompt.section({
+        name: resolved.sessionPromptName,
+        order: 0,
+        text: () => promptText,
+      }), 'repro-audit: dependency index prompt')
+    })
+  }
+
+  // Archive immediately after a successful dependency install command.
+  if (resolved.autoArchive) {
+    ctx.effect(() => ctx.on('tools/result', (exec, result) => {
+      const captured = captureInstall(exec, result)
+      if (captured === undefined) return
+      // 安装命令的工作目录是会话项目目录，未必落在插件默认 workspaceRoot 内。
+      // 直接用它作为归档项目根，避免相对化后越界。
+      const cwd = captured.cwd
+      const options = cwd !== undefined && path.isAbsolute(cwd)
+        ? { path: '.', workspaceRoot: cwd }
+        : {}
+      void dependencyArchive.archive(options)
+        .then(() => { refreshPrompt(); logger.info(`archived dependencies after ${captured.ecosystem} install`) })
+        .catch((error: unknown) => {
+          logger.warn(`auto-archive failed: ${error instanceof Error ? error.message : String(error)}`)
+        })
+    }), 'repro-audit: dependency auto archive')
+  }
 }

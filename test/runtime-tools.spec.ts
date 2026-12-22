@@ -215,7 +215,11 @@ describe('package', () => {
   it('VERSION matches package.json and the manifest declares a bundle patch', async () => {
     const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as Record<string, unknown>
     expect(pkg['version']).toBe(VERSION)
-    expect(pkg['dsh']).toEqual({ manifestVersion: 1, bundle: { patch: './cordis.patch.yml' } })
+    expect(pkg['dsh']).toEqual({
+      manifestVersion: 1,
+      bundle: { patch: './cordis.patch.yml' },
+      client: { platform: 'web', inject: [] },
+    })
     expect(pkg['dependencies']).toEqual({})
   })
 })

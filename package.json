@@ -21,11 +21,13 @@
       "default": "./lib/index.js"
     },
     "./package.json": "./package.json",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "lib",
     "src",
+    "client.js",
     "cordis.patch.yml",
     "CHANGELOG.md",
     "README.md",
@@ -42,6 +44,10 @@
     "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
     }
   },
   "keywords": [

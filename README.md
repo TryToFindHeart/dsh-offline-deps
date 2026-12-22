@@ -26,6 +26,7 @@
 - **`repro_manifest`** scans a workspace project and records: git commit + dirty state, dependency lockfiles, environment pins (`.nvmrc`, `.python-version`, `pyproject.toml`, Dockerfile…), input-data hashes, figure hashes, notebooks, explicit random seeds (`random_state`, `np.random.seed`, `set.seed`, `torch.manual_seed`…) and runnable commands (package.json scripts, Makefile targets, `run`/`reproduce`/`analysis` entry scripts).
 - **`repro_check`** re-scans and compares: an artifact that **changed** or **disappeared** is a finding — so a data file edited after the manifest is caught.
 - **`repro_card`** renders the evidence as Markdown + SARIF 2.1.0, with every gap, its severity and a concrete suggestion.
+- **`dep_archive`** copies a project's dependency lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl` for offline lookup. **`dep_index`** queries that index so offline development can reuse dependencies already downloaded by the AI instead of hand-fetching them again. A successful dependency-install command is auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists.
 
 Levels: `reproducible` (no error/warning gap), `partial` (warnings only), `not_reproducible` (any error gap or drift), `unknown` (reserved).
 
@@ -102,6 +103,10 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 | `maxFiles` | `2000` | files visited per scan (over-limit reported) |
 | `maxDepth` | `6` | directory depth |
 | `maxFileBytes` | `8388608` | per-file hash cap (larger data is recorded unhashed + gap) |
+| `archiveRoot` | `dependencies` | unified root for archived dependency lockfiles + `index.jsonl` (resolved relative to `root`) |
+| `autoArchive` | `true` | auto-archive lockfiles after a successful install command |
+| `autoArchivePrompt` | `true` | advertise the dependency index in the system prompt when it exists |
+| `sessionPromptName` | `dependency-index` | section name of the injected system-prompt hint |
 
 Ignored directories: `.git`, `node_modules`, `.venv`, `dist`, `build`, `target`, `__pycache__`, `coverage`, `.next`, caches, `.repro-audit`, plus the configured store root when it is inside the project.
 
@@ -128,7 +133,7 @@ The README hero is now a **real tool-result-card screenshot**, `docs/assets/dsh-
 
 *Animated: the benchmark adapter's real stdout — one fresh `mkdtemp` per recipe case, isolated git fixtures, drift applied after the manifest, no network (re-run 2026-11-21).*
 
-**27 tests**: scanning (lockfiles/data/figures/seeds/commands/runtimes, `node_modules` skipped, symlinks skipped but reported, project config not counted as data, lowercase `.r` scripts, file cap, own store excluded (including through symlinked/short workspace paths), fsmonitor hook not executed, inherited GIT_* ignored), manifest levels (clean → reproducible, no seed → partial, no git → not_reproducible, dirty → partial, empty project gap set), drift (changed data + missing figure, clean re-check), runtime (valid REP record, inline manifest, saved manifest with project path, malformed saved manifests rejected with `INVALID_MANIFEST`, symlinked manifest escape rejected, path escape), tools (schemas, manifest→check→card end-to-end, failure branch, malformed card input), package contract.
+**39 tests**: dependency archiving & indexing (lockfile parsing incl. pnpm v9 quoted keys/peer suffixes, install-command detection, archive + index build, offline lookup and session prompt), scanning (lockfiles/data/figures/seeds/commands/runtimes, `node_modules` skipped, symlinks skipped but reported, project config not counted as data, lowercase `.r` scripts, file cap, own store excluded (including through symlinked/short workspace paths), fsmonitor hook not executed, inherited GIT_* ignored), manifest levels (clean → reproducible, no seed → partial, no git → not_reproducible, dirty → partial, empty project gap set), drift (changed data + missing figure, clean re-check), runtime (valid REP record, inline manifest, saved manifest with project path, malformed saved manifests rejected with `INVALID_MANIFEST`, symlinked manifest escape rejected, path escape), tools (schemas, manifest→check→card end-to-end, failure branch, malformed card input), package contract.
 
 ### Synthetic reproducibility benchmark
 

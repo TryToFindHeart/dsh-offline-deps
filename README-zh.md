@@ -12,6 +12,8 @@
 
 *有界、只读的扫描：记录 commit、lockfile、环境、数据哈希、图表、seed 与运行命令；对照这份记录做漂移检查；生成可直接交给评审的报告卡。*
 
+*新增：自动归档 AI 下载的依赖并建立离线索引，在会话开始时提示索引是否存在，离线开发时直接查索引而不必重新联网下载。*
+
 [English](README.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -26,6 +28,8 @@
 - **`repro_manifest`** 扫描工作区中的一个项目并记录：git commit + 工作区脏状态、依赖 lockfile、环境版本固定（`.nvmrc`、`.python-version`、`pyproject.toml`、Dockerfile……）、输入数据哈希、图表哈希、notebook、显式随机种子（`random_state`、`np.random.seed`、`set.seed`、`torch.manual_seed`……）以及可运行命令（package.json scripts、Makefile targets、`run`/`reproduce`/`analysis` 入口脚本）。
 - **`repro_check`** 重新扫描并对比：**发生变化**或**消失**的产物都会成为一项发现 —— 因此清单生成后被修改过的数据文件也能被抓住。
 - **`repro_card`** 把证据渲染为 Markdown + SARIF 2.1.0，逐项列出缺口、严重级别和具体建议。
+- **`dep_archive`** 把项目中的 lockfile 复制到统一归档目录，解析包名与版本，重建 `index.jsonl` 离线索引。AI 成功执行依赖安装命令（`npm install`、`pip install`、`cargo add` 等）后会自动触发归档。
+- **`dep_index`** 按包名或生态查询离线索引，离线环境下无需联网即可确认已有依赖及版本。
 
 级别：`reproducible`（没有 error/warning 级缺口）、`partial`（只有 warning）、`not_reproducible`（存在任何 error 级缺口或漂移）、`unknown`（保留）。
 
@@ -39,7 +43,7 @@
 ## 它不做什么
 
 - **不执行代码。** 绝不运行项目代码；唯一的子进程是 `git rev-parse` 和 `git status`，带超时且不经 shell。
-- **不上传、不构建。** 它不抓取数据、不安装依赖，也不复现图表。
+- **不上传、不构建。** 它不抓取数据、不主动安装依赖，也不复现图表；依赖安装由 AI 执行，插件只负责在安装成功后归档 lockfile 并建立索引。
 - **不声称结论为真。** 清单只能证明这些字节曾经存在，不能证明分析正确或完整。
 - **没有 UI。** 只输出 JSON、Markdown 与 SARIF。
 
@@ -74,6 +78,14 @@ error 级缺口会把级别降为 `not_reproducible`；warning 会把级别降�
 
 `{ manifest, drift? }` → `{ ok, markdown, sarif }`。
 
+### `dep_archive`
+
+`{ path?, projectLabel? }` → `{ ok, result, error }`。`path` 是工作区内项目目录（默认工作区根目录），`projectLabel` 是可选的项目标签。`result` 包含归档的 lockfile 列表、依赖条数和索引文件路径。
+
+### `dep_index`
+
+`{ name?, ecosystem?, limit? }` → `{ ok, result, error }`。`name` 是包名子串（不区分大小写），`ecosystem` 限定生态（npm/pnpm/yarn/bun/python/rust/go/php/ruby/r/unknown），`limit` 默认 200。
+
 ### 错误码
 
 `INVALID_INPUT` · `NOT_FOUND` · `PATH_ESCAPE` · `NOT_A_DIRECTORY` · `INVALID_MANIFEST` · `STORE_ERROR`
@@ -102,6 +114,10 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 | `maxFiles` | `2000` | 每次扫描访问的文件数（超限会报告） |
 | `maxDepth` | `6` | 目录深度 |
 | `maxFileBytes` | `8388608` | 单文件哈希上限（更大的数据只记录为未哈希 + 缺口） |
+| `archiveRoot` | `dependencies` | 依赖归档根目录（相对 `root`），索引写在其中 `index.jsonl` |
+| `autoArchive` | `true` | 依赖安装命令成功后自动归档并建索引 |
+| `autoArchivePrompt` | `true` | 在会话系统提示中告知依赖索引是否存在 |
+| `sessionPromptName` | `dependency-index` | 依赖索引提示段的稳定名称 |
 
 忽略的目录：`.git`、`node_modules`、`.venv`、`dist`、`build`、`target`、`__pycache__`、`coverage`、`.next`、各缓存目录、`.repro-audit`，以及配置的存储根目录（当其位于项目内时）。
 
@@ -122,7 +138,7 @@ README 的 hero 已换成**真实工具结果截图** `docs/assets/dsh-repro-aud
 
 *动图是基准适配器的真实 stdout —— 每组 recipe 用全新的 `mkdtemp`，git 夹具相互隔离，漂移在清单记录之后施加，不联网（2026-11-21 复跑）。*
 
-**27 个测试**：扫描（lockfile/数据/图表/seed/命令/运行时、跳过 `node_modules`、符号链接跳过但报告、项目配置不计为数据、小写 `.r` 脚本、文件数上限、排除自身存储（包括通过符号链接/短路径访问的工作区）、不执行 fsmonitor hook、忽略继承的 `GIT_*`）、清单级别（干净 → reproducible、无 seed → partial、无 git → not_reproducible、有未提交改动 → partial、空项目的缺口集合）、漂移（数据变化 + 图表缺失、干净重查）、运行时（合法 REP 记录、内联清单、带项目路径的已保存清单、拒绝格式错误的已保存清单并报 `INVALID_MANIFEST`、拒绝符号链接清单逃逸、路径逃逸）、tools（schema、manifest→check→card 端到端、失败分支、格式错误的 card 输入）、包契约。
+**39 个测试**：依赖归档与索引（锁文件解析、安装命令识别、归档建索引、查询与会话提示）、扫描（lockfile/数据/图表/seed/命令/运行时、跳过 `node_modules`、符号链接跳过但报告、项目配置不计为数据、小写 `.r` 脚本、文件数上限、排除自身存储（包括通过符号链接/短路径访问的工作区）、不执行 fsmonitor hook、忽略继承的 `GIT_*`）、清单级别（干净 → reproducible、无 seed → partial、无 git → not_reproducible、有未提交改动 → partial、空项目的缺口集合）、漂移（数据变化 + 图表缺失、干净重查）、运行时（合法 REP 记录、内联清单、带项目路径的已保存清单、拒绝格式错误的已保存清单并报 `INVALID_MANIFEST`、拒绝符号链接清单逃逸、路径逃逸）、tools（schema、manifest→check→card 端到端、失败分支、格式错误的 card 输入）、包契约。
 
 ### 合成可复现性基准
 

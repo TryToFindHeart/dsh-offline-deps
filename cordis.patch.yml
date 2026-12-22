@@ -16,3 +16,11 @@
         # Maximum bytes hashed per file; larger data files are recorded unhashed
         # and reported as a gap instead of being silently skipped.
         maxFileBytes: 8388608
+        # Where downloaded dependencies are archived (relative to root).
+        archiveRoot: dependencies
+        # Archive + index dependencies automatically after an install command.
+        autoArchive: true
+        # Announce an existing dependency index in the system prompt.
+        autoArchivePrompt: true
+        # Stable name of the dependency-index prompt section.
+        sessionPromptName: dependency-index

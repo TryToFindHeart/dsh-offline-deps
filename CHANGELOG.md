@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Configurable dependency archiving: `dep_archive` copies project lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl`; `dep_index` looks them up offline. Successful dependency-install commands are auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists. Configurable via `archiveRoot`, `autoArchive`, `autoArchivePrompt` and `sessionPromptName`.
+- A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/repro-audit/*` back the page (state/config/archive); settings are persisted through `configEditor.edit`.
+- The session system-prompt section now renders the dependency index as a Markdown table (name / version / ecosystem / source / project).
+
+### Fixed
+
+- `dep_archive` now parses pnpm v9 lockfiles with quoted `name@version` keys and peer-dependency suffixes; absolute `cwd` from install commands is honored as the workspace root instead of being rejected as out-of-bounds.
+
 ## [0.1.19] - 2026-12-22
 
 - Migrate peer/dev dependency from scoped `@perrylink/dsh-research-core` to bare `dsh-research-core`.

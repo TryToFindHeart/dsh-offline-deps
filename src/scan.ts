@@ -22,8 +22,8 @@ const SKIP_DIRECTORIES = new Set([
   '.repro-audit',
 ])
 
-/** File names treated as dependency locks. */
-const LOCKFILES = new Set([
+/** File names treated as dependency locks. Shared with the dependency archiver. */
+export const LOCKFILES = new Set([
   'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'npm-shrinkwrap.json', 'bun.lockb',
   'poetry.lock', 'Pipfile.lock', 'requirements.txt', 'uv.lock', 'renv.lock', 'Cargo.lock',
   'go.sum', 'composer.lock', 'environment.yml', 'environment.yaml', 'Gemfile.lock',
