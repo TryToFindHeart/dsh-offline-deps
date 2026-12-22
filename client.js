@@ -7,6 +7,7 @@
  *   GET  /api/repro-audit/state
  *   POST /api/repro-audit/config
  *   POST /api/repro-audit/archive
+ *   POST /api/repro-audit/backfill
  *
  * Kept deliberately dependency-free: only `react` is required, all text is
  * resolved from an inline dictionary keyed by document.documentElement.lang,
@@ -47,6 +48,10 @@ window.__ModuleLoader__.load({
         indexHint: 'Dependencies archived for offline reuse.',
         refresh: 'Refresh',
         archive: 'Archive now',
+        backfill: 'Backfill from sessions',
+        backfillHint: 'Replay past installs recorded in session logs and copy their lockfiles into the archive, wherever they were downloaded.',
+        backfilling: 'Backfilling…',
+        backfilled: 'Backfilled',
         archivePath: 'Project path (relative to download location)',
         archiveLabel: 'Project label (optional)',
         archiving: 'Archiving…',
@@ -82,6 +87,10 @@ window.__ModuleLoader__.load({
         indexHint: '已归档、可供离线复用的依赖。',
         refresh: '刷新',
         archive: '立即归档',
+        backfill: '回溯会话下载',
+        backfillHint: '回放会话日志中记录过的安装命令，把任意目录下载的 lockfile 拷贝一份到归档目录。',
+        backfilling: '回溯中…',
+        backfilled: '回溯完成',
         archivePath: '项目路径（相对下载位置）',
         archiveLabel: '项目标签（可选）',
         archiving: '归档中…',
@@ -127,10 +136,11 @@ window.__ModuleLoader__.load({
       return body
     }
 
-    async function postArchive(path, projectLabel) {
+    async function postArchive(path, projectLabel, backfill) {
       const payload = {}
       if (path && path.trim()) payload.path = path.trim()
       if (projectLabel && projectLabel.trim()) payload.projectLabel = projectLabel.trim()
+      if (backfill === true) payload.backfill = true
       const res = await fetch(api(API_BASE + '/archive'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -138,6 +148,17 @@ window.__ModuleLoader__.load({
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok || body.ok !== true) throw new Error(body.error || 'archive request failed')
+      return body
+    }
+
+    async function postBackfill() {
+      const res = await fetch(api(API_BASE + '/backfill'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || body.ok !== true) throw new Error(body.error || 'backfill request failed')
       return body
     }
 
@@ -230,8 +251,26 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setStatus(t('archiving'))
         try {
-          const result = await postArchive(archivePath, archiveLabel)
+          const result = await postArchive(archivePath, archiveLabel, true)
           setStatus(t('archived') + (result && result.result && result.result.total !== undefined ? ' — ' + result.result.total : ''))
+          if (result && result.backfill) {
+            setStatus(t('archived') + ' + ' + t('backfilled') + ' — ' + result.backfill.archivedDirectories + ' lockfile(s)')
+          }
+          await load()
+        } catch (error) {
+          setStatus(t('saveFail') + (error && error.message ? ' — ' + error.message : ''))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const backfill = async () => {
+        setBusy(true)
+        setStatus(t('backfilling'))
+        try {
+          const result = await postBackfill()
+          const data = result && result.result
+          setStatus(t('backfilled') + (data ? ' — ' + data.scannedSessions + ' session(s), ' + data.archivedDirectories + ' lockfile(s)' : ''))
           await load()
         } catch (error) {
           setStatus(t('saveFail') + (error && error.message ? ' — ' + error.message : ''))
@@ -300,6 +339,7 @@ window.__ModuleLoader__.load({
         h('div', { style: S.card },
           h('h3', { style: S.cardTitle }, t('index')),
           h('p', { style: S.hint }, t('indexHint')),
+          h('p', { style: S.hint }, t('backfillHint')),
           h('div', { style: S.row, key: 'archive-path' },
             h('label', { style: S.label }, h('span', null, t('archivePath'))),
             h('input', { style: S.input, value: archivePath, onChange: (e) => setArchivePath(e.target.value), placeholder: '.' }),
@@ -310,6 +350,7 @@ window.__ModuleLoader__.load({
           ),
           h('div', { style: S.btnRow },
             h('button', { style: S.btnGhost, disabled: busy, onClick: () => void archive() }, busy ? t('archiving') : t('archive')),
+            h('button', { style: S.btnGhost, disabled: busy, onClick: () => void backfill() }, busy ? t('backfilling') : t('backfill')),
             h('button', { style: S.btnGhost, disabled: busy, onClick: () => void load() }, t('refresh')),
           ),
           summary

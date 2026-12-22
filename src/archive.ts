@@ -67,6 +67,8 @@ export interface ArchiveOptions {
   readonly projectLabel?: string
   /** 临时覆盖工作区根目录：自动归档时安装命令的工作目录可能不同于插件默认 workspaceRoot。 */
   readonly workspaceRoot?: string
+  /** 归档子目录标识；回溯多个目录时用它避免同名 lockfile 互相覆盖。 */
+  readonly archiveId?: string
 }
 
 /** 索引查询选项。 */
@@ -297,7 +299,7 @@ export class DependencyArchiveRuntime {
     const capturedAt = this.iso()
     await mkdir(this.config.archiveRoot, { recursive: true })
 
-    const safeId = directory.id.replace(/[\\/:*?"<>|]/gu, '_')
+    const safeId = (options.archiveId ?? directory.id).replace(/[\\/:*?"<>|]/gu, '_')
     const archived: ArchivedLockfile[] = []
     const newEntries: DependencyEntry[] = []
 

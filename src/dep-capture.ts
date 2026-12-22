@@ -6,6 +6,7 @@
  * @module dsh-repro-audit/dep-capture
  */
 
+import path from 'node:path'
 import type { DependencyEcosystem } from './deps-lockfile.ts'
 
 /** 事件载荷的最小结构化类型，不依赖 dsh-core 的具体类型。 */
@@ -71,6 +72,46 @@ function extractCommandText(value: unknown, depth = 0): string[] {
 }
 
 /**
+ * 识别一段文本中的依赖安装命令，返回生态类型。
+ * 供事件即时捕获与会话日志回溯共用同一套规则。
+ * @param text - 待识别的命令文本。
+ */
+export function detectInstaller(text: string): DependencyEcosystem | undefined {
+  for (const rule of INSTALLER_RULES) {
+    if (rule.pattern.test(text)) return rule.ecosystem
+  }
+  return undefined
+}
+
+/** 可能承载工作目录的字段名（pwsh 工具使用 workdir）。 */
+const CWD_FIELDS = new Set(['workdir', 'cwd', 'workingdirectory'])
+
+/**
+ * 递归提取参数对象里的绝对路径工作目录。
+ * @param value - 任意参数值。
+ * @param depth - 当前递归深度。
+ */
+function extractWorkingDirectory(value: unknown, depth = 0): string | undefined {
+  if (depth > 3) return undefined
+  if (typeof value === 'string') return path.isAbsolute(value) ? value : undefined
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = extractWorkingDirectory(item, depth + 1)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if (!CWD_FIELDS.has(key.toLowerCase())) continue
+      const found = extractWorkingDirectory(item, depth + 1)
+      if (found !== undefined) return found
+    }
+  }
+  return undefined
+}
+
+/**
  * 识别一次工具执行是否为成功的依赖安装命令。
  * @param exec - 工具执行事件载荷。
  * @param result - 工具执行结果。
@@ -81,14 +122,16 @@ export function captureInstall(exec: ToolExecutionLike | undefined, result: Tool
   if (result.isError === true) return undefined
   const texts = extractCommandText(exec.arguments)
   for (const text of texts) {
-    for (const rule of INSTALLER_RULES) {
-      if (!rule.pattern.test(text)) continue
-      const cwd = typeof exec.host?.cwd === 'string' && exec.host.cwd !== '' ? exec.host.cwd : undefined
-      return {
-        command: text,
-        ecosystem: rule.ecosystem,
-        ...(cwd === undefined ? {} : { cwd }),
-      }
+    const ecosystem = detectInstaller(text)
+    if (ecosystem === undefined) continue
+    // 优先取 arguments.workdir（pwsh 工具的真实执行目录），再退回宿主 cwd。
+    const fromArgs = extractWorkingDirectory(exec.arguments)
+    const fromHost = typeof exec.host?.cwd === 'string' && exec.host.cwd !== '' ? exec.host.cwd : undefined
+    const cwd = fromArgs ?? fromHost
+    return {
+      command: text,
+      ecosystem,
+      ...(cwd === undefined ? {} : { cwd }),
     }
   }
   return undefined

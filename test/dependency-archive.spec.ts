@@ -85,6 +85,15 @@ describe('install capture', () => {
     expect(captureInstall({ arguments: { command: 'pip install requests' } }, { isError: false })?.ecosystem).toBe('python')
   })
 
+  it('prefers arguments.workdir over host cwd', () => {
+    const captured = captureInstall(
+      { arguments: { command: 'npm install marked', workdir: path.join(base, '_dep-test') }, host: { cwd: workspace } },
+      { isError: false },
+    )
+    expect(captured?.cwd).toBe(path.join(base, '_dep-test'))
+    expect(captured?.ecosystem).toBe('npm')
+  })
+
   it('ignores failed commands and unrelated commands', () => {
     expect(captureInstall({ arguments: { command: 'npm install' } }, { isError: true })).toBeUndefined()
     expect(captureInstall({ arguments: { command: 'echo hello' } }, { isError: false })).toBeUndefined()

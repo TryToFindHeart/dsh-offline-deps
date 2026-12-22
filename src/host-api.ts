@@ -15,6 +15,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { DependencyArchiveRuntime, type ArchiveSummary, type DependencyEntry } from './archive.ts'
 import { resolveConfig, type Config, type ResolvedConfig } from './config.ts'
+import { backfillSessionInstalls } from './session-archive.ts'
 
 /** Route prefix shared with the client half. */
 export const API_PREFIX = '/api/repro-audit'
@@ -165,6 +166,21 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
         ...(path === undefined ? {} : { path: path as string }),
         ...(projectLabel === undefined ? {} : { projectLabel: projectLabel as string }),
       })
+      // "Archive now" 同时回放会话日志，把任意目录里的历史下载一并归档。
+      const backfill = body['backfill'] === true
+        ? await backfillSessionInstalls(dependencyArchive)
+        : undefined
+      options.onChanged?.()
+      return json({ ok: true, result, ...(backfill === undefined ? {} : { backfill }) })
+    }
+
+    const backfillHandler = async (request: Request): Promise<Response> => {
+      const body = await request.json().catch(() => ({}))
+      const scanOptions: { sinceMs?: number } = {}
+      if (isRecord(body) && typeof body['days'] === 'number' && Number.isFinite(body['days']) && body['days'] > 0) {
+        scanOptions.sinceMs = Date.now() - body['days'] * 24 * 60 * 60 * 1000
+      }
+      const result = await backfillSessionInstalls(dependencyArchive, scanOptions)
       options.onChanged?.()
       return json({ ok: true, result })
     }
@@ -173,6 +189,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
       { path: `${API_PREFIX}/state`, methods: ['GET'] as const, fetch: stateHandler },
       { path: `${API_PREFIX}/config`, methods: ['POST'] as const, fetch: configHandler },
       { path: `${API_PREFIX}/archive`, methods: ['POST'] as const, fetch: archiveHandler },
+      { path: `${API_PREFIX}/backfill`, methods: ['POST'] as const, fetch: backfillHandler },
     ]
     for (const route of routes) {
       ctx.effect(() => connection.fetch.register({

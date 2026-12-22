@@ -1,7 +1,7 @@
 /**
  * `dsh-repro-audit` — reproducibility evidence for a project.
  *
- * Five tools: repro_manifest, repro_check, repro_card, dep_archive, dep_index.
+ * Six tools: repro_manifest, repro_check, repro_card, dep_archive, dep_index, dep_backfill.
  * An optional system-prompt section advertises the dependency index when present.
  * A tools/result listener auto-archives after successful install commands.
  * Read-only on project code; the only subprocesses are `git rev-parse`/`git status`.
@@ -17,7 +17,7 @@ import { Config, resolveConfig, type Config as ConfigShape } from './config.ts'
 import { captureInstall } from './dep-capture.ts'
 import { mountHostApi } from './host-api.ts'
 import { ReproAuditRuntime } from './runtime.ts'
-import { makeDepArchiveTool, makeDepIndexTool } from './tools/dep-archive.ts'
+import { makeDepArchiveTool, makeDepIndexTool, makeDepBackfillTool } from './tools/dep-archive.ts'
 import { makeReproCardTool } from './tools/repro-card.ts'
 import { makeReproCheckTool } from './tools/repro-check.ts'
 import { makeReproManifestTool } from './tools/repro-manifest.ts'
@@ -46,12 +46,15 @@ export { makeDepArchiveTool, makeDepIndexTool } from './tools/dep-archive.ts'
 export { DependencyArchiveRuntime, renderDependencyPrompt } from './archive.ts'
 export type { ArchiveResult, ArchiveSummary, DependencyEntry, IndexQueryResult } from './archive.ts'
 export { captureInstall } from './dep-capture.ts'
+export { detectInstaller } from './dep-capture.ts'
 export type { CapturedInstall } from './dep-capture.ts'
+export { scanSessionInstalls, backfillSessionInstalls } from './session-archive.ts'
+export type { SessionInstall, SessionScanOptions, BackfillResult } from './session-archive.ts'
 export { mountHostApi, API_PREFIX } from './host-api.ts'
 export type { HostApiOptions, HostState } from './host-api.ts'
 
 /**
- * Mount the five tools plus optional index prompt and auto-archive listener.
+ * Mount the six tools plus optional index prompt and auto-archive listener.
  * @param ctx - the plugin context (host).
  * @param config - raw plugin config.
  */
@@ -85,6 +88,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
   ctx.effect(() => ctx.tools.register(makeReproCardTool()), 'repro-audit: repro_card tool')
   ctx.effect(() => ctx.tools.register(makeDepArchiveTool(dependencyArchive)), 'repro-audit: dep_archive tool')
   ctx.effect(() => ctx.tools.register(makeDepIndexTool(dependencyArchive)), 'repro-audit: dep_index tool')
+  ctx.effect(() => ctx.tools.register(makeDepBackfillTool(dependencyArchive)), 'repro-audit: dep_backfill tool')
 
   // Advertise the dependency index in the session when one has been built.
   if (resolved.autoArchivePrompt) {
