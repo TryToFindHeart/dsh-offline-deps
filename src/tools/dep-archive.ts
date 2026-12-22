@@ -6,9 +6,11 @@
  * @module dsh-repro-audit/tools/dep-archive
  */
 
+import path from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { type ArchiveResult, DependencyArchiveRuntime, type IndexQueryResult } from '../archive.ts'
-import type { DependencyEcosystem } from '../deps-lockfile.ts'
+import { ecosystemOf, type DependencyEcosystem } from '../deps-lockfile.ts'
+import { materializeOfflineVault } from '../offline-vault.ts'
 import { ReproError } from '../runtime.ts'
 import { backfillSessionInstalls } from '../session-archive.ts'
 import { ERROR_SCHEMA } from './shared.ts'
@@ -152,6 +154,64 @@ export function makeDepBackfillTool(runtime: DependencyArchiveRuntime) {
       try {
         const result = await backfillSessionInstalls(runtime, {
           ...(request.days === undefined ? {} : { sinceMs: Date.now() - request.days * 24 * 60 * 60 * 1000 }),
+        })
+        return { ok: true as const, result: result as never }
+      } catch (error) {
+        if (error instanceof ReproError) return { ok: false as const, error: { code: error.code, message: error.message } }
+        throw error
+      }
+    },
+  })
+}
+
+/**
+ * 构建 `dep_vault` 工具。
+ * 对归档目录中已有的 lockfile 生成/刷新离线包仓库（真实 tarball / wheel 本体）。
+ * @param runtime - 依赖归档运行时。
+ */
+export function makeDepVaultTool(runtime: DependencyArchiveRuntime) {
+  return defineTool({
+    name: 'dep_vault',
+    description: [
+      'Materialize real, offline-installable dependency packages for an archived lockfile (dsh-repro-audit).',
+      '',
+      'Reads a lockfile already copied into the archive root, downloads every referenced tarball with integrity verification, stores the actual package files and builds a standard npm cacache so `npm ci --offline --cache <dir>` works with no network. Python requirements produce a wheelhouse for `pip install --no-index --find-links`. Use it to build or refresh the offline package vault after archiving.',
+    ].join('\n'),
+    parameters: {
+      lockfile: { type: 'string', description: 'Filename of an archived lockfile inside the archive root, e.g. _dep-test-c3d263bf-package-lock.json.' },
+      maxPackages: { type: 'number', description: 'Maximum number of real package files to download (default 2000).' },
+    },
+    output: {
+      schema: OUTPUT_SCHEMA,
+      render: (_args, value) => {
+        const result = value as { ok: true; result: { vaultDir: string; packageCount: number; bytes: number; installCommand: string; warnings: readonly string[] } } | { ok: false; error: { code: string; message: string } }
+        if (!result.ok) return [{ type: 'text', text: `dep_vault failed (${result.error.code}): ${result.error.message}` }]
+        const data = result.result
+        return [{
+          type: 'text',
+          text: `dep_vault: ${data.packageCount} real package file(s), ${data.bytes} bytes, vault at ${data.vaultDir}\nOffline install: ${data.installCommand}${data.warnings.length === 0 ? '' : `\nWarnings: ${data.warnings.join('; ')}`}`,
+        }]
+      },
+    },
+    async execute(args: unknown) {
+      const request = args as { lockfile?: string; maxPackages?: number }
+      try {
+        if (typeof request.lockfile !== 'string' || request.lockfile.trim() === '') {
+          throw new ReproError('INVALID_INPUT', 'lockfile is required')
+        }
+        const fileName = request.lockfile.split(/[\\/]/u).pop() ?? ''
+        if (fileName !== request.lockfile || fileName === '.' || fileName === '..') {
+          throw new ReproError('PATH_ESCAPE', 'lockfile must be a filename inside the archive root')
+        }
+        const lockfilePath = path.join(runtime.config.archiveRoot, fileName)
+        const ecosystem = ecosystemOf(fileName)
+        const vaultId = fileName.replace(/[-.]?(?:package-lock\.json|pnpm-lock\.yaml|requirements\.txt)$/iu, '')
+        const result = await materializeOfflineVault({
+          archiveRoot: runtime.config.archiveRoot,
+          lockfilePath,
+          vaultId,
+          ecosystem,
+          ...(request.maxPackages === undefined ? {} : { maxPackages: request.maxPackages }),
         })
         return { ok: true as const, result: result as never }
       } catch (error) {

@@ -12,6 +12,7 @@ import { copyFile, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/pr
 import path from 'node:path'
 import type { ResolvedConfig } from './config.ts'
 import { ecosystemOf, isLockfile, parseLockfile, type DependencyEcosystem } from './deps-lockfile.ts'
+import { materializeOfflineVault, type OfflineVaultResult } from './offline-vault.ts'
 import { ReproError } from './runtime.ts'
 import { canonicalPath, isInside, scanProject } from './scan.ts'
 import { VERSION } from './version.ts'
@@ -58,6 +59,8 @@ export interface ArchiveResult {
   readonly manifestFile: string
   readonly capturedAt: string
   readonly warnings: readonly string[]
+  /** 本轮生成的离线包仓库（实际可安装的 tarball / wheel）。 */
+  readonly vaults: readonly OfflineVaultResult[]
 }
 
 /** 归档选项。 */
@@ -148,6 +151,7 @@ export function renderDependencyPrompt(summary: ArchiveSummary, entries: readonl
     return [
       ...header,
       'Archived lockfiles sit next to the index under the same archive root. Use dep_index to look up offline dependency names/versions, or dep_archive to add more.',
+      'Real offline-installable packages (npm tarballs / cacache, Python wheels) live in sibling directories ending in `-packages`; use dep_vault to build or refresh them.',
     ].join('\n')
   }
   const shown = entries.slice(0, 40)
@@ -169,6 +173,7 @@ export function renderDependencyPrompt(summary: ArchiveSummary, entries: readonl
     more,
     '',
     `Archived lockfiles and ${INDEX_FILE} sit under the same archive root. Use dep_index to look up offline dependency names/versions, or dep_archive to add more.`,
+    'Real offline-installable packages (npm tarballs / cacache, Python wheels) live in sibling directories ending in `-packages`; use dep_vault to build or refresh them.',
   ].join('\n')
 }
 
@@ -302,6 +307,8 @@ export class DependencyArchiveRuntime {
     const safeId = (options.archiveId ?? directory.id).replace(/[\\/:*?"<>|]/gu, '_')
     const archived: ArchivedLockfile[] = []
     const newEntries: DependencyEntry[] = []
+    const vaults: OfflineVaultResult[] = []
+    const warnings: string[] = [...scan.warnings]
 
     for (const lock of lockfiles) {
       const base = path.basename(lock.path)
@@ -309,11 +316,32 @@ export class DependencyArchiveRuntime {
       const sourceAbs = path.join(directory.absolute, ...lock.path.split('/'))
       const content = await readFile(sourceAbs)
       const hash = `sha256:${createHash('sha256').update(content).digest('hex')}`
-      const archivedRelative = path.join(safeId, lock.path).split(path.sep).join('/')
+      // 回溯来源用「来源标识-原文件名」平铺到归档根目录，避免建子目录，也避免同名 lockfile 互相覆盖。
+    // 普通项目归档保持原有「子目录/原文件名」结构。
+    const archivedRelative = options.archiveId === undefined
+      ? path.join(safeId, lock.path).split(path.sep).join('/')
+      : `${safeId}-${path.basename(lock.path)}`
       const targetAbs = path.join(this.config.archiveRoot, ...archivedRelative.split('/'))
       await mkdir(path.dirname(targetAbs), { recursive: true })
       await copyFile(sourceAbs, targetAbs)
       this.markSeen(sourceAbs)
+
+      // 除 lockfile 清单外，把真实依赖包本体也复制到归档目录，供离线安装与编译。
+      if (this.config.offlineVault) {
+        try {
+          const vault = await materializeOfflineVault({
+            archiveRoot: this.config.archiveRoot,
+            lockfilePath: targetAbs,
+            vaultId: safeId === '.' ? 'workspace' : safeId,
+            ecosystem,
+            maxPackages: this.config.offlineVaultMaxPackages,
+          })
+          vaults.push(vault)
+          warnings.push(...vault.warnings.map(item => `${archivedRelative}: ${item}`))
+        } catch (error) {
+          warnings.push(`${archivedRelative}: offline vault failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
 
       const dependencies = parseLockfile(base, content.toString('utf8'))
       for (const dependency of dependencies) {
@@ -357,7 +385,8 @@ export class DependencyArchiveRuntime {
       indexFile: this.indexFile(),
       manifestFile: path.join(this.config.archiveRoot, MANIFEST_FILE),
       capturedAt,
-      warnings: [...scan.warnings],
+      warnings,
+      vaults,
     }
   }
 

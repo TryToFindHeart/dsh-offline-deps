@@ -23,6 +23,10 @@ export interface Config {
   archiveRoot?: string
   /** Automatically archive and index dependencies after a package-manager install command. */
   autoArchive?: boolean
+  /** Also materialize real, offline-installable package files next to each archived lockfile. */
+  offlineVault?: boolean
+  /** Maximum number of real package files downloaded per lockfile. */
+  offlineVaultMaxPackages?: number
   /** Add a system-prompt section announcing an existing dependency index. */
   autoArchivePrompt?: boolean
   /** Stable name for the dependency-index prompt section. */
@@ -39,6 +43,8 @@ export interface ResolvedConfig {
   readonly maxFileBytes: number
   readonly archiveRoot: string
   readonly autoArchive: boolean
+  readonly offlineVault: boolean
+  readonly offlineVaultMaxPackages: number
   readonly autoArchivePrompt: boolean
   readonly sessionPromptName: string
 }
@@ -53,6 +59,8 @@ export const Config: z<Config> = z.object({
   maxFileBytes: z.number().default(8 * 1024 * 1024),
   archiveRoot: z.string().default('dependencies'),
   autoArchive: z.boolean().default(true),
+  offlineVault: z.boolean().default(true),
+  offlineVaultMaxPackages: z.number().default(2000),
   autoArchivePrompt: z.boolean().default(true),
   sessionPromptName: z.string().default('dependency-index'),
 })
@@ -78,6 +86,8 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
   if (typeof archiveRoot !== 'string' || archiveRoot.trim() === '') throw new TypeError('archiveRoot must be a non-empty path')
   const sessionPromptName = config.sessionPromptName ?? 'dependency-index'
   if (typeof sessionPromptName !== 'string' || sessionPromptName.trim() === '') throw new TypeError('sessionPromptName must be a non-empty string')
+  const offlineVaultMaxPackages = config.offlineVaultMaxPackages ?? 2000
+  assertPositiveInt('offlineVaultMaxPackages', offlineVaultMaxPackages)
   return {
     enabled: config.enabled ?? true,
     root: path.resolve(root),
@@ -87,6 +97,8 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     maxFileBytes,
     archiveRoot: path.resolve(root, archiveRoot),
     autoArchive: config.autoArchive ?? true,
+    offlineVault: config.offlineVault ?? true,
+    offlineVaultMaxPackages,
     autoArchivePrompt: config.autoArchivePrompt ?? true,
     sessionPromptName,
   }

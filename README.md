@@ -27,6 +27,7 @@
 - **`repro_check`** re-scans and compares: an artifact that **changed** or **disappeared** is a finding — so a data file edited after the manifest is caught.
 - **`repro_card`** renders the evidence as Markdown + SARIF 2.1.0, with every gap, its severity and a concrete suggestion.
 - **`dep_archive`** copies a project's dependency lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl` for offline lookup. **`dep_index`** queries that index so offline development can reuse dependencies already downloaded by the AI instead of hand-fetching them again. A successful dependency-install command is auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists.
+- **`dep_vault`** verifies and downloads the real package files referenced by an archived lockfile (using its `integrity` hashes), builds a local npm cache and Python wheelhouse, and writes `OFFLINE-INSTALL.md` so an offline machine can reinstall the same set with one command. Packages without an integrity hash, or failing verification, are skipped and reported rather than stored.
 
 Levels: `reproducible` (no error/warning gap), `partial` (warnings only), `not_reproducible` (any error gap or drift), `unknown` (reserved).
 
@@ -107,6 +108,8 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 | `autoArchive` | `true` | auto-archive lockfiles after a successful install command |
 | `autoArchivePrompt` | `true` | advertise the dependency index in the system prompt when it exists |
 | `sessionPromptName` | `dependency-index` | section name of the injected system-prompt hint |
+| `offlineVault` | `true` | automatically download and cache real package files after archiving (set `false` to disable) |
+| `offlineVaultMaxPackages` | `100` | per-archive package cap for automatic downloads; the `dep_vault` tool accepts a higher explicit limit |
 
 Ignored directories: `.git`, `node_modules`, `.venv`, `dist`, `build`, `target`, `__pycache__`, `coverage`, `.next`, caches, `.repro-audit`, plus the configured store root when it is inside the project.
 
@@ -116,6 +119,7 @@ Ignored directories: `.git`, `node_modules`, `.venv`, `dist`, `build`, `target`,
   the scanned tree (the default `.repro-audit/`) is excluded from the scan, so
   the manifest cannot include its own records.
 - Symlinks inside the project are reported and skipped, never followed.
+- The offline vault only downloads packages whose lockfile entry carries an `integrity` hash, verifies every download, and deletes any file that fails verification; no package code is executed and the source project is never modified.
 - Hash caps prevent memory blow-ups; the file cap is reported, not ignored.
 - `git` runs with fixed read-only arguments, a 5 s timeout and `windowsHide`; no shell.
   Repository-local fsmonitor hooks are disabled (`-c core.fsmonitor=false`) and
@@ -133,7 +137,7 @@ The README hero is now a **real tool-result-card screenshot**, `docs/assets/dsh-
 
 *Animated: the benchmark adapter's real stdout — one fresh `mkdtemp` per recipe case, isolated git fixtures, drift applied after the manifest, no network (re-run 2026-11-21).*
 
-**39 tests**: dependency archiving & indexing (lockfile parsing incl. pnpm v9 quoted keys/peer suffixes, install-command detection, archive + index build, offline lookup and session prompt), scanning (lockfiles/data/figures/seeds/commands/runtimes, `node_modules` skipped, symlinks skipped but reported, project config not counted as data, lowercase `.r` scripts, file cap, own store excluded (including through symlinked/short workspace paths), fsmonitor hook not executed, inherited GIT_* ignored), manifest levels (clean → reproducible, no seed → partial, no git → not_reproducible, dirty → partial, empty project gap set), drift (changed data + missing figure, clean re-check), runtime (valid REP record, inline manifest, saved manifest with project path, malformed saved manifests rejected with `INVALID_MANIFEST`, symlinked manifest escape rejected, path escape), tools (schemas, manifest→check→card end-to-end, failure branch, malformed card input), package contract.
+**52 tests**: dependency archiving & indexing (lockfile parsing incl. pnpm v9 quoted keys/peer suffixes, install-command detection, archive + index build, offline lookup and session prompt), offline vault (npm tarball + Python wheel extraction from integrity, npm cache + wheelhouse layout, install guide, verification failure and missing-integrity skip), scanning (lockfiles/data/figures/seeds/commands/runtimes, `node_modules` skipped, symlinks skipped but reported, project config not counted as data, lowercase `.r` scripts, file cap, own store excluded (including through symlinked/short workspace paths), fsmonitor hook not executed, inherited GIT_* ignored), manifest levels (clean → reproducible, no seed → partial, no git → not_reproducible, dirty → partial, empty project gap set), drift (changed data + missing figure, clean re-check), runtime (valid REP record, inline manifest, saved manifest with project path, malformed saved manifests rejected with `INVALID_MANIFEST`, symlinked manifest escape rejected, path escape), tools (schemas, manifest→check→card end-to-end, failure branch, malformed card input), package contract.
 
 ### Synthetic reproducibility benchmark
 

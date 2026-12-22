@@ -27,7 +27,7 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
 
-const config = () => resolveConfig({ workspaceRoot: workspace, archiveRoot })
+const config = () => resolveConfig({ workspaceRoot: workspace, archiveRoot, offlineVault: false })
 
 describe('lockfile parsing', () => {
   it('detects lockfiles and ecosystems', () => {

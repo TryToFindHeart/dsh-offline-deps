@@ -107,7 +107,7 @@ describe('session backfill', () => {
       },
     ]
     await writeFile(path.join(sessionsRoot, 'session.v4.jsonl.zstd'), makeLog(events))
-    const runtime = new DependencyArchiveRuntime({ config: resolveConfig({ workspaceRoot: base, archiveRoot }) })
+    const runtime = new DependencyArchiveRuntime({ config: resolveConfig({ workspaceRoot: base, archiveRoot, offlineVault: false }) })
     const result = await backfillSessionInstalls(runtime, { sessionsRoot })
     expect(result.installsFound).toBe(1)
     expect(result.archivedDirectories).toBe(1)
@@ -130,10 +130,14 @@ describe('session backfill', () => {
       { type: 'tool/call', time: Date.now(), data: { name: 'pwsh', arguments: JSON.stringify({ command: 'npm install sharp', workdir: dirB }) } },
     ]
     await writeFile(path.join(sessionsRoot, 'session.v4.jsonl.zstd'), makeLog(events))
-    const runtime = new DependencyArchiveRuntime({ config: resolveConfig({ workspaceRoot: base, archiveRoot }) })
+    const runtime = new DependencyArchiveRuntime({ config: resolveConfig({ workspaceRoot: base, archiveRoot, offlineVault: false }) })
     const result = await backfillSessionInstalls(runtime, { sessionsRoot })
     expect(result.archivedDirectories).toBe(2)
-    expect(new Set(result.lockfiles.map(item => item.archivedPath)).size).toBe(2)
+    const archivedPaths = result.lockfiles.map(item => item.archivedPath)
+    expect(new Set(archivedPaths).size).toBe(2)
+    for (const archivedPath of archivedPaths) expect(archivedPath).not.toContain('/')
+    expect(archivedPaths.some(item => item.startsWith('alpha-') && item.endsWith('package-lock.json'))).toBe(true)
+    expect(archivedPaths.some(item => item.startsWith('beta-') && item.endsWith('package-lock.json'))).toBe(true)
     const index = await readFile(path.join(archiveRoot, 'index.jsonl'), 'utf8')
     expect(index).toContain('"name":"marked"')
     expect(index).toContain('"name":"sharp"')
@@ -150,7 +154,7 @@ describe('session backfill', () => {
       },
     ]
     await writeFile(path.join(sessionsRoot, 'session.v4.jsonl.zstd'), makeLog(events))
-    const runtime = new DependencyArchiveRuntime({ config: resolveConfig({ workspaceRoot: base, archiveRoot }) })
+    const runtime = new DependencyArchiveRuntime({ config: resolveConfig({ workspaceRoot: base, archiveRoot, offlineVault: false }) })
     const result = await backfillSessionInstalls(runtime, { sessionsRoot })
     expect(result.archivedDirectories).toBe(0)
     expect(result.skipped).toHaveLength(1)

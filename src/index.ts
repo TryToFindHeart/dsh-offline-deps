@@ -2,6 +2,7 @@
  * `dsh-repro-audit` — reproducibility evidence for a project.
  *
  * Six tools: repro_manifest, repro_check, repro_card, dep_archive, dep_index, dep_backfill.
+ * Seven tools: plus dep_vault for real offline-installable package files.
  * An optional system-prompt section advertises the dependency index when present.
  * A tools/result listener auto-archives after successful install commands.
  * Read-only on project code; the only subprocesses are `git rev-parse`/`git status`.
@@ -17,7 +18,7 @@ import { Config, resolveConfig, type Config as ConfigShape } from './config.ts'
 import { captureInstall } from './dep-capture.ts'
 import { mountHostApi } from './host-api.ts'
 import { ReproAuditRuntime } from './runtime.ts'
-import { makeDepArchiveTool, makeDepIndexTool, makeDepBackfillTool } from './tools/dep-archive.ts'
+import { makeDepArchiveTool, makeDepIndexTool, makeDepBackfillTool, makeDepVaultTool } from './tools/dep-archive.ts'
 import { makeReproCardTool } from './tools/repro-card.ts'
 import { makeReproCheckTool } from './tools/repro-check.ts'
 import { makeReproManifestTool } from './tools/repro-manifest.ts'
@@ -42,7 +43,9 @@ export { renderDriftMarkdown, renderManifestMarkdown, renderReproSarif } from '.
 export { makeReproManifestTool } from './tools/repro-manifest.ts'
 export { makeReproCheckTool } from './tools/repro-check.ts'
 export { makeReproCardTool } from './tools/repro-card.ts'
-export { makeDepArchiveTool, makeDepIndexTool } from './tools/dep-archive.ts'
+export { makeDepArchiveTool, makeDepIndexTool, makeDepBackfillTool, makeDepVaultTool } from './tools/dep-archive.ts'
+export { materializeOfflineVault, parseNpmLockPackages, parsePnpmLockPackages } from './offline-vault.ts'
+export type { OfflineVaultOptions, OfflineVaultResult } from './offline-vault.ts'
 export { DependencyArchiveRuntime, renderDependencyPrompt } from './archive.ts'
 export type { ArchiveResult, ArchiveSummary, DependencyEntry, IndexQueryResult } from './archive.ts'
 export { captureInstall } from './dep-capture.ts'
@@ -89,6 +92,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
   ctx.effect(() => ctx.tools.register(makeDepArchiveTool(dependencyArchive)), 'repro-audit: dep_archive tool')
   ctx.effect(() => ctx.tools.register(makeDepIndexTool(dependencyArchive)), 'repro-audit: dep_index tool')
   ctx.effect(() => ctx.tools.register(makeDepBackfillTool(dependencyArchive)), 'repro-audit: dep_backfill tool')
+  ctx.effect(() => ctx.tools.register(makeDepVaultTool(dependencyArchive)), 'repro-audit: dep_vault tool')
 
   // Advertise the dependency index in the session when one has been built.
   if (resolved.autoArchivePrompt) {
