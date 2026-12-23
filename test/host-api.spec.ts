@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { Readable } from 'node:stream'
 import { API_PREFIX, filterEntries, mountHostApi, type HostApiOptions } from '../src/host-api.ts'
 import type { DependencyEntry } from '../src/archive.ts'
 
@@ -48,17 +49,18 @@ describe('filterEntries', () => {
 describe('mountHostApi entries route', () => {
   it('registers the entries endpoint and serves fuzzy paginated rows', async () => {
     const routes: Array<{ path: string; methods: readonly string[]; fetch: (request: Request) => Promise<Response> }> = []
-    let injected: ((scope: unknown) => void) | undefined
+    const services: Record<string, unknown> = {}
+    let onService: ((name: string) => void) | undefined
     const ctx = {
-      inject: (_deps: string[], fn: (scope: unknown) => void) => {
-        injected = fn
-        return () => {}
-      },
+      get: (name: string) => services[name],
       effect: (fn: () => unknown) => {
         fn()
         return () => {}
       },
-      get: () => undefined,
+      on: (_event: string, fn: (name: string) => void) => {
+        onService = fn
+        return () => {}
+      },
     }
     const options = {
       config: {},
@@ -68,7 +70,8 @@ describe('mountHostApi entries route', () => {
     } as unknown as HostApiOptions
     mountHostApi(ctx as never, options)
     const connection = { fetch: { register: (route: (typeof routes)[number]) => { routes.push(route); return () => {} } } }
-    injected!({ connection })
+    services.connection = connection
+    onService!('connection')
     expect(routes.map(r => r.path)).toContain(`${API_PREFIX}/entries`)
 
     const route = routes.find(r => r.path === `${API_PREFIX}/entries`)!
@@ -88,5 +91,85 @@ describe('mountHostApi entries route', () => {
 
     const bad = await route.fetch(request({ limit: 0 }))
     expect(bad.status).toBe(400)
+  })
+
+  it('falls back to DSH 0.2.x webServer exact routes when connection is absent', async () => {
+    const routes = new Map<string, (req: never, res: never) => Promise<void>>()
+    const services: Record<string, unknown> = {}
+    let onService: ((name: string) => void) | undefined
+    const ctx = {
+      get: (name: string) => services[name],
+      effect: (fn: () => unknown) => {
+        fn()
+        return () => {}
+      },
+      on: (_event: string, fn: (name: string) => void) => {
+        onService = fn
+        return () => {}
+      },
+    }
+    const options = {
+      config: {},
+      dependencyArchive: {
+        query: async () => ({ ok: true, entries, total: entries.length, truncated: false }),
+      },
+    } as unknown as HostApiOptions
+    mountHostApi(ctx as never, options)
+    const webServer = {
+      register: (route: { kind: string; path: string; handler: (req: never, res: never) => Promise<void> }) => {
+        expect(route.kind).toBe('exact')
+        routes.set(route.path, route.handler)
+        return () => { routes.delete(route.path) }
+      },
+    }
+    services.webServer = webServer
+    onService!('webServer')
+    expect([...routes.keys()]).toContain(`${API_PREFIX}/entries`)
+
+    let status = 0
+    let body = ''
+    const req = Object.assign(Readable.from([JSON.stringify({ limit: 2 })]), {
+      method: 'POST',
+      url: `${API_PREFIX}/entries`,
+      headers: { 'content-type': 'application/json' },
+    })
+    const res = {
+      writeHead: (code: number) => { status = code },
+      end: (chunk: Buffer) => { body = chunk.toString('utf8') },
+    }
+    await routes.get(`${API_PREFIX}/entries`)!(req as never, res as never)
+    expect(status).toBe(200)
+    const parsed = JSON.parse(body) as { total: number; entries: DependencyEntry[] }
+    expect(parsed.total).toBe(5)
+    expect(parsed.entries).toHaveLength(2)
+  })
+
+  it('persists config through DSH 0.2.x settings.update when configEditor is absent', async () => {
+    const routes: Array<{ path: string; fetch: (request: Request) => Promise<Response> }> = []
+    const calls: Array<{ ns: string; patch: object; revision: number }> = []
+    const services: Record<string, unknown> = {
+      connection: { fetch: { register: (route: (typeof routes)[number]) => { routes.push(route); return () => {} } } },
+      settings: {
+        describe: () => [{ ns: 'plugins.repro-audit', revision: 7 }],
+        update: async (ns: string, patch: object, revision: number) => {
+          calls.push({ ns, patch, revision })
+        },
+      },
+    }
+    const ctx = {
+      get: (name: string) => services[name],
+      effect: (fn: () => unknown) => { fn(); return () => {} },
+      on: () => () => {},
+    }
+    const options = { config: {}, dependencyArchive: { query: async () => ({ ok: true, entries: [], total: 0, truncated: false }) } } as unknown as HostApiOptions
+    mountHostApi(ctx as never, options)
+    const route = routes.find(r => r.path === `${API_PREFIX}/config`)!
+    const response = await route.fetch(new Request('http://localhost/api/repro-audit/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    }))
+    expect(response.status).toBe(200)
+    expect(calls).toEqual([{ ns: 'plugins.repro-audit', patch: { enabled: false }, revision: 7 }])
   })
 })

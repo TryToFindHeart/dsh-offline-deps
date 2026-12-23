@@ -43,11 +43,13 @@ AI 成功执行依赖安装命令后，插件从 `tools/result` 事件识别命�
 ### 安装
 
 ```sh
-dsh plugin --profile <name> add dsh-research-core dsh-repro-audit
+dsh plugin --profile <name> add dsh-repro-audit
 dsh --profile <name> --dump-config | grep dsh-repro-audit
 ```
 
-要求：Node `>=24.9.0 <25`（仅 ESM），DeepSeek Harness `>=0.3.0-rc.4 <0.4.0-0`；运行时依赖为 **零**，仅通过 Cordis 挂载。
+要求：Node `>=18.0.0`（仅 ESM），DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`；运行时依赖为 **零**，不再需要单独安装 `dsh-research-core`，仅通过 Cordis 挂载。
+
+**低版本兼容说明**：0.2.x 宿主下设置页路由自动改用 `webServer.register`、配置保存改用 `settings.update`，`tools/result` 实时捕捉与会话提示照常工作；Node 18 不提供 `zstd` 解压能力，因此「回溯会话下载」会明确提示不可用，但联网安装时的实时归档不受影响。升级到 Node 22.15+ 后即可恢复完整历史回溯。
 
 ### 第一次归档
 
@@ -81,7 +83,7 @@ pip install --no-index --find-links <vault-dir>/pip -r requirements.txt
 | 操作 | 保存设置、重新加载、立即归档、回溯会话下载、刷新、加载更多 |
 | 索引表格 | 名称 / 版本 / 生态 / 来源 / 项目；支持模糊搜索、去重计数（同时显示原始行数）、点击项目列复制 |
 
-设置页通过 `/api/repro-audit/*` 与宿主通信，配置改动经 `configEditor.edit` 持久化后立即生效。若宿主仍加载旧版插件而缺少分页接口，页面会自动降级为客户端去重、过滤和分页，并提示重启 DSH 以启用全量搜索。
+设置页通过 `/api/repro-audit/*` 与宿主通信，配置改动在 0.3.x 经 `configEditor.edit`、在 0.2.x 经 `settings.update` 持久化后立即生效。若宿主仍加载旧版插件而缺少分页接口，页面会自动降级为客户端去重、过滤和分页，并提示重启 DSH 以启用全量搜索。
 
 ## 工具速查
 
@@ -135,7 +137,7 @@ dependencies/
 ## 自动归档与回溯机制
 
 - **实时捕获**：`tools/result` 事件触发，识别安装命令及其绝对路径工作目录；即使安装目录不在默认 `workspaceRoot` 内，也会以该目录作为归档项目根，避免越界拒绝。
-- **历史回溯**：只读 `$DSH_HOME/sessions` 下的 zstd 压缩 JSONL，提取 `tool/call` 中的命令与 `workdir`，按绝对路径补拷 lockfile；支持用 `days` 限制时间范围。
+- **历史回溯**：只读 `$DSH_HOME/sessions` 下的 zstd 压缩 JSONL，提取 `tool/call` 中的命令与 `workdir`，按绝对路径补拷 lockfile；支持用 `days` 限制时间范围。该能力需要 Node 22.15+ 的 `zstd` 支持，Node 18 下会降级并明确提示。
 - **支持的 lockfile**：`package-lock.json`、`npm-shrinkwrap.json`、`pnpm-lock.yaml`（含 v9 引号键与 peer 后缀）、`yarn.lock`、`bun.lockb`、`poetry.lock`、`Pipfile.lock`、`requirements.txt`、`uv.lock`、`environment.yml/yaml`、`Cargo.lock`、`go.sum`、`composer.lock`、`Gemfile.lock`、`renv.lock`。
 
 ## 宿主接口

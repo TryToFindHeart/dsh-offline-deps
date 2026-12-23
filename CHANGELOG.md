@@ -19,6 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Long Project labels now auto-scroll smoothly without a scrollbar (pause on hover); click still copies the full title and session id.
 - Simplified Chinese is now the default external README (`README.md`), with the English version at `README.en.md`; package files and packaging checks were updated accordingly.
 - Rebuilt `README.md` and `README.en.md` from scratch around the plugin's actual purpose — dependency archiving, offline indexing, session-log backfill, offline package vaults and the settings page — removing the obsolete reproducibility-audit narrative; aligned package description, keywords and repository URLs.
+- Lowered the compatibility floor to Node `>=18.0.0` and DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`, removed the `dsh-research-core` peer dependency by inlining the REP core, and added DSH 0.2.x fallbacks (`webServer.register`, `settings.update`) so live install capture, the settings page and session prompts keep working. On Node 18, zstd session-log backfill degrades with an explicit notice while live archiving stays active.
 
 ### Fixed
 

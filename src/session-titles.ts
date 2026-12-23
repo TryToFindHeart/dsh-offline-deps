@@ -10,7 +10,7 @@
  */
 
 import { open, readdir, readFile, stat } from 'node:fs/promises'
-import { zstdDecompressSync } from 'node:zlib'
+import { zstdDecompressOrUndefined } from './zstd.ts'
 import os from 'node:os'
 import path from 'node:path'
 import type { DependencyEntry } from './archive.ts'
@@ -283,7 +283,9 @@ async function deriveTitleFromSessionLog(sessionId: string): Promise<string | un
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
       const frames = completeZstdFrames(buffer.subarray(0, bytesRead))
       for (const frame of frames) {
-        const title = firstUserMessageTitle(zstdDecompressSync(frame).toString('utf8'))
+        const plain = zstdDecompressOrUndefined(frame)
+        if (plain === undefined) return undefined
+        const title = firstUserMessageTitle(plain.toString('utf8'))
         if (title !== undefined) return title
       }
     } catch {

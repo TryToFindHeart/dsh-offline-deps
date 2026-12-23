@@ -15,11 +15,11 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { zstdDecompressSync } from 'node:zlib'
 import type { ArchivedLockfile, DependencyArchiveRuntime } from './archive.ts'
 import { detectInstaller } from './dep-capture.ts'
 import type { DependencyEcosystem } from './deps-lockfile.ts'
 import { scanProject } from './scan.ts'
+import { hasZstdSupport, zstdDecompressOrUndefined } from './zstd.ts'
 
 /** 一次从会话日志中回溯出的安装行为。 */
 export interface SessionInstall {
@@ -170,7 +170,10 @@ async function scanSessionFile(
     const info = await stat(file)
     if (info.size > options.maxCompressedBytes) return { installs: [], error: `session log too large: ${file}` }
     const buffer = await readFile(file)
-    const plain = zstdDecompressSync(buffer)
+    const plain = zstdDecompressOrUndefined(buffer)
+    if (plain === undefined) {
+      return { installs: [], error: 'zstd decompression requires Node >=22.15; session log skipped' }
+    }
     if (plain.byteLength > options.maxDecompressedBytes) return { installs: [], error: `decompressed session log too large: ${file}` }
     const installs: SessionInstall[] = []
     const seen = new Set<string>()
@@ -214,6 +217,13 @@ async function scanSessionFile(
  * @param options - 扫描范围与上限。
  */
 export async function scanSessionInstalls(options: SessionScanOptions = {}): Promise<InstallScan> {
+  if (!hasZstdSupport) {
+    return {
+      installs: [],
+      scannedSessions: 0,
+      errors: ['zstd decompression requires Node >=22.15; session log backfill unavailable on this runtime'],
+    }
+  }
   const root = options.sessionsRoot ?? defaultSessionsRoot()
   const maxFiles = options.maxFiles ?? 200
   const maxCompressedBytes = options.maxCompressedBytes ?? 64 * 1024 * 1024

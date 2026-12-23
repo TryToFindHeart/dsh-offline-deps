@@ -18,8 +18,10 @@ for (const entry of ['lib', 'cordis.patch.yml']) {
 if (pkg.dsh?.bundle?.patch !== './cordis.patch.yml') fail('package.json#dsh.bundle.patch must point at cordis.patch.yml')
 if (Object.keys(pkg.dependencies ?? {}).length !== 0) fail('runtime dependencies must stay empty')
 const peers = pkg.peerDependencies ?? {}
-if (peers['dsh-research-core'] === undefined) fail('the REP core package must be declared as a peer')
+if (peers['dsh-research-core'] !== undefined) fail('dsh-research-core must not be a peer (zero-dependency compatibility)')
 if (peers['@deepseek-ai/dsh-tools'] === undefined) fail('the tool registry must be declared as a peer')
+if (!pkg.engines?.node?.includes('>=18')) fail('engines.node must allow Node 18')
+if (!pkg.engines?.dsh?.includes('0.2.1-rc.5')) fail('engines.dsh must allow DSH 0.2.1-rc.5')
 const patch = readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8')
 for (const key of ['enabled', 'root', 'maxFiles', 'maxDepth', 'maxFileBytes']) {
   if (!patch.includes(key)) fail(`cordis.patch.yml is missing config key ${key}`)

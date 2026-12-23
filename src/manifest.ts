@@ -8,7 +8,7 @@
  * @module dsh-repro-audit/manifest
  */
 
-import { sha256Hex, stableId, type Artifact } from 'dsh-research-core'
+import { sha256Hex, stableId, type ArtifactKind } from './rep-core.ts'
 import { scanProject, type ScanResult, type ScannedCommand, type ScannedFile, type ScannedSeed } from './scan.ts'
 import { VERSION } from './version.ts'
 
@@ -39,7 +39,7 @@ export interface GitEvidence {
 /** One artifact row in the manifest. */
 export interface ManifestArtifact {
   readonly artifactId: string
-  readonly kind: Artifact['kind']
+  readonly kind: ArtifactKind
   readonly path?: string
   readonly hash: string
   readonly description?: string
@@ -76,7 +76,7 @@ function hashText(value: string): string {
 }
 
 /** Convert one scanned file into an artifact row. */
-function fileArtifact(file: ScannedFile, kind: Artifact['kind'], description: string): ManifestArtifact | undefined {
+function fileArtifact(file: ScannedFile, kind: ArtifactKind, description: string): ManifestArtifact | undefined {
   if (file.hash === undefined) return undefined
   return {
     artifactId: stableId('art', [kind, file.path]),
@@ -257,7 +257,7 @@ export function buildManifest(input: BuildManifestInput): ReproManifest {
 /** One drift between a stored manifest and the current tree. */
 export interface DriftFinding {
   readonly artifactId: string
-  readonly kind: Artifact['kind']
+  readonly kind: ArtifactKind
   readonly path?: string
   readonly status: 'missing' | 'changed' | 'added'
   readonly expected?: string

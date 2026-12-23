@@ -43,11 +43,13 @@ Packages lacking `integrity` or failing verification are skipped and reported in
 ### Install
 
 ```sh
-dsh plugin --profile <name> add dsh-research-core dsh-repro-audit
+dsh plugin --profile <name> add dsh-repro-audit
 dsh --profile <name> --dump-config | grep dsh-repro-audit
 ```
 
-Requires Node `>=24.9.0 <25` (ESM only) and DeepSeek Harness `>=0.3.0-rc.4 <0.4.0-0`. Zero runtime dependencies; mounted through Cordis.
+Requires Node `>=18.0.0` (ESM only) and DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`. Zero runtime dependencies; `dsh-research-core` is no longer needed, and the plugin mounts through Cordis.
+
+**Older-host compatibility**: on DSH 0.2.x the settings-page routes fall back to `webServer.register` and config writes to `settings.update`, while `tools/result` live capture and session announcements work unchanged. Node 18 lacks built-in `zstd` decompression, so session-log backfill reports that it is unavailable; live archiving after online installs is unaffected. Upgrade to Node 22.15+ to restore full historical backfill.
 
 ### First archive
 
@@ -81,7 +83,7 @@ Offline, `dep_index` can still look up archived package names and versions witho
 | Actions | Save settings, reload, archive now, backfill from sessions, refresh, load more |
 | Index table | Name / version / ecosystem / source / project; fuzzy search, deduplicated count alongside raw row count, click Project to copy |
 
-The page talks to the host through `/api/repro-audit/*`, and configuration changes are persisted through `configEditor.edit`. If a running host still loads an older build without the paging route, the page falls back to client-side deduplication, filtering and paging over `GET /state`, and prompts to restart DSH for full-index search.
+The page talks to the host through `/api/repro-audit/*`, and configuration changes are persisted through `configEditor.edit` on 0.3.x or `settings.update` on 0.2.x. If a running host still loads an older build without the paging route, the page falls back to client-side deduplication, filtering and paging over `GET /state`, and prompts to restart DSH for full-index search.
 
 ## Tools at a glance
 
@@ -133,7 +135,7 @@ Example `index.jsonl` record:
 ## Archiving and backfill mechanics
 
 - **Live capture**: triggered by `tools/result`; the absolute `cwd` of the install command is honored as the archive project root instead of being rejected as out-of-bounds.
-- **Historical backfill**: reads zstd-compressed JSONL under `$DSH_HOME/sessions`, extracts `tool/call` commands and `workdir`, and copies lockfiles by absolute path; `days` limits the time window.
+- **Historical backfill**: reads zstd-compressed JSONL under `$DSH_HOME/sessions`, extracts `tool/call` commands and `workdir`, and copies lockfiles by absolute path; `days` limits the time window. Requires Node 22.15+ for `zstd` decompression; on Node 18 it degrades with an explicit notice.
 - **Supported lockfiles**: `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` (including v9 quoted keys and peer suffixes), `yarn.lock`, `bun.lockb`, `poetry.lock`, `Pipfile.lock`, `requirements.txt`, `uv.lock`, `environment.yml/yaml`, `Cargo.lock`, `go.sum`, `composer.lock`, `Gemfile.lock`, `renv.lock`.
 
 ## Host routes
