@@ -1,8 +1,9 @@
 /**
  * Host HTTP routes backing the settings-page UI and dynamic reconfiguration.
  *
- * Three exact routes are registered through `connection.fetch.register`:
+ * Four exact routes are registered through `connection.fetch.register`:
  *   GET  /api/repro-audit/state   — live config + index summary + dependency rows
+ *   POST /api/repro-audit/entries — fuzzy-filtered, paginated dependency rows
  *   POST /api/repro-audit/config  — persist config via configEditor.edit
  *   POST /api/repro-audit/archive — manually archive + index a project
  *
@@ -16,6 +17,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { DependencyArchiveRuntime, type ArchiveSummary, type DependencyEntry } from './archive.ts'
 import { resolveConfig, type Config, type ResolvedConfig } from './config.ts'
 import { backfillSessionInstalls } from './session-archive.ts'
+import { decorateEntries, loadSessionTitles, type DisplayEntry } from './session-titles.ts'
 
 /** Route prefix shared with the client half. */
 export const API_PREFIX = '/api/repro-audit'
@@ -38,7 +40,66 @@ export interface HostState {
     readonly indexFile: string
   }
   readonly summary: ArchiveSummary
-  readonly entries: readonly DependencyEntry[]
+  readonly entries: readonly DisplayEntry[]
+  /** Session-id → title map used to render project labels. */
+  readonly sessionTitles?: Readonly<Record<string, string>>
+}
+
+/** Options for {@link filterEntries}. */
+export interface EntryQueryOptions {
+  readonly q?: string
+  readonly limit?: number
+  readonly offset?: number
+}
+
+/** Paginated result returned by POST /entries. */
+export interface EntryQueryResult {
+  readonly ok: true
+  readonly entries: readonly DisplayEntry[]
+  /** Deduplicated matches (生态 + 包名 + 版本). */
+  readonly total: number
+  /** Raw index rows before deduplication. */
+  readonly rawTotal: number
+  readonly offset: number
+  readonly limit: number
+  readonly hasMore: boolean
+}
+
+/**
+ * Fuzzy-match and paginate dependency rows for the settings table.
+ * All whitespace-separated terms must appear in the searchable fields.
+ * @param entries - deduplicated dependency index.
+ * @param options - search text and pagination window.
+ * @param rawTotal - raw index row count before deduplication.
+ */
+export function filterEntries(
+  entries: readonly DependencyEntry[],
+  options: EntryQueryOptions = {},
+  rawTotal = entries.length,
+  titles: ReadonlyMap<string, string> = new Map(),
+): EntryQueryResult {
+  const terms = (options.q ?? '').trim().toLowerCase().split(/\s+/u).filter(Boolean)
+  const labeled = decorateEntries(entries, titles)
+  const filtered = terms.length === 0
+    ? labeled
+    : labeled.filter(entry => {
+      const haystack = [
+        entry.name, entry.version, entry.ecosystem, entry.source, entry.project ?? '',
+        entry.projectDisplay.label, entry.projectDisplay.full,
+      ].join(' ').toLowerCase()
+      return terms.every(term => haystack.includes(term))
+    })
+  const limit = Math.max(options.limit ?? 10, 1)
+  const offset = Math.max(options.offset ?? 0, 0)
+  return {
+    ok: true,
+    entries: filtered.slice(offset, offset + limit),
+    total: filtered.length,
+    rawTotal,
+    offset,
+    limit,
+    hasMore: offset + limit < filtered.length,
+  }
 }
 
 /** Options for {@link mountHostApi}. */
@@ -127,7 +188,8 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
     const stateHandler = async (): Promise<Response> => {
       const resolved = resolveConfig(options.config)
       const summary = await dependencyArchive.summary()
-      const query = await dependencyArchive.query({ limit: 200 })
+      const query = await dependencyArchive.query({ limit: Number.MAX_SAFE_INTEGER })
+      const titles = await loadSessionTitles(query.entries.map(entry => entry.project))
       const state: HostState = {
         ok: true,
         config: resolved,
@@ -137,7 +199,8 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
           indexFile: dependencyArchive.indexFile(),
         },
         summary,
-        entries: query.entries,
+        entries: decorateEntries(query.entries, titles),
+        sessionTitles: Object.fromEntries(titles),
       }
       return json(state)
     }
@@ -153,6 +216,28 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
       await configEditor.edit(entry as never, (current: Record<string, unknown>) => ({ ...current, ...patch }))
       options.onChanged?.()
       return json({ ok: true, applied: patch })
+    }
+
+    const entriesHandler = async (request: Request): Promise<Response> => {
+      const body = await request.json().catch(() => ({}))
+      if (!isRecord(body)) return json({ ok: false, error: 'entries body must be a JSON object' }, 400)
+      const q = body['q']
+      const limit = body['limit'] ?? 10
+      const offset = body['offset'] ?? 0
+      if (q !== undefined && typeof q !== 'string') return json({ ok: false, error: 'q must be a string' }, 400)
+      if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1) {
+        return json({ ok: false, error: 'limit must be a positive integer' }, 400)
+      }
+      if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
+        return json({ ok: false, error: 'offset must be a non-negative integer' }, 400)
+      }
+      const query = await dependencyArchive.query({ limit: Number.MAX_SAFE_INTEGER })
+      const titles = await loadSessionTitles(query.entries.map(entry => entry.project))
+      return json(filterEntries(query.entries, {
+        ...(q === undefined ? {} : { q }),
+        limit,
+        offset,
+      }, query.rawTotal, titles))
     }
 
     const archiveHandler = async (request: Request): Promise<Response> => {
@@ -187,6 +272,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
 
     const routes = [
       { path: `${API_PREFIX}/state`, methods: ['GET'] as const, fetch: stateHandler },
+      { path: `${API_PREFIX}/entries`, methods: ['POST'] as const, fetch: entriesHandler },
       { path: `${API_PREFIX}/config`, methods: ['POST'] as const, fetch: configHandler },
       { path: `${API_PREFIX}/archive`, methods: ['POST'] as const, fetch: archiveHandler },
       { path: `${API_PREFIX}/backfill`, methods: ['POST'] as const, fetch: backfillHandler },

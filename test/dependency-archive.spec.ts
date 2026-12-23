@@ -7,10 +7,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { DependencyArchiveRuntime, renderDependencyPrompt } from '../src/archive.ts'
 import { resolveConfig } from '../src/config.ts'
 import { captureInstall } from '../src/dep-capture.ts'
 import { ecosystemOf, isLockfile, parseLockfile } from '../src/deps-lockfile.ts'
+import { filterEntries } from '../src/host-api.ts'
+import { clearSessionTitleCache, decorateEntries, formatProjectDisplay, loadSessionTitles } from '../src/session-titles.ts'
 
 let base: string
 let workspace: string
@@ -25,6 +28,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(base, { recursive: true, force: true })
+  clearSessionTitleCache()
 })
 
 const config = () => resolveConfig({ workspaceRoot: workspace, archiveRoot, offlineVault: false })
@@ -139,5 +143,159 @@ describe('archive runtime', () => {
     const prompt = renderDependencyPrompt(summary, query.entries)
     expect(prompt).toContain('… and 5 more')
     expect(prompt).toContain('table truncated to the first 40')
+  })
+
+  it('deduplicates entries across lockfiles while keeping raw index counts', async () => {
+    await mkdir(archiveRoot, { recursive: true })
+    const row = (source: string, archivedPath: string) => JSON.stringify({
+      name: 'requests',
+      version: '2.31.0',
+      ecosystem: 'python',
+      source,
+      archivedPath,
+      lockfileHash: 'abc',
+      capturedAt: '2026-01-01T00:00:00.000Z',
+    })
+    await writeFile(path.join(archiveRoot, 'index.jsonl'), [
+      row('a/requirements.txt', 'a/requirements.txt'),
+      row('b/requirements.txt', 'b/requirements.txt'),
+      row('b/requirements.txt', 'b/requirements.txt'),
+    ].join('\n') + '\n')
+    const runtime = new DependencyArchiveRuntime({ config: config() })
+    const summary = await runtime.summary()
+    expect(summary.total).toBe(3)
+    expect(summary.uniqueTotal).toBe(1)
+    expect(summary.lockfiles).toBe(2)
+    expect(summary.byEcosystem['python']).toBe(1)
+    const query = await runtime.query({ limit: 40 })
+    expect(query.total).toBe(1)
+    expect(query.rawTotal).toBe(3)
+    expect(query.entries).toHaveLength(1)
+    const prompt = renderDependencyPrompt(summary, query.entries)
+    expect(prompt).toContain('1 unique dependencies (3 raw index rows)')
+    expect(prompt).not.toContain('… and')
+  })
+
+  it('returns the entire deduplicated index by default without a 200-row cap', async () => {
+    await mkdir(archiveRoot, { recursive: true })
+    const lines = Array.from({ length: 250 }, (_, i) => JSON.stringify({
+      name: `dep${i}`,
+      version: '1.0.0',
+      ecosystem: 'npm',
+      source: 'package-lock.json',
+      archivedPath: 'package-lock.json',
+      lockfileHash: 'abc',
+      capturedAt: '2026-01-01T00:00:00.000Z',
+    }))
+    await writeFile(path.join(archiveRoot, 'index.jsonl'), lines.join('\n') + '\n')
+    const runtime = new DependencyArchiveRuntime({ config: config() })
+    const query = await runtime.query()
+    expect(query.total).toBe(250)
+    expect(query.rawTotal).toBe(250)
+    expect(query.entries).toHaveLength(250)
+    expect(query.truncated).toBe(false)
+  })
+})
+
+describe('session titles', () => {
+  const sessionId = 'session-ad2ae908-cb5e-475f-b78d-a25886c750c7'
+
+  it('formats the session title plus short session code', () => {
+    const titles = new Map([[sessionId, '两张图对得很齐——任务管理']])
+    const display = formatProjectDisplay(`session:${sessionId}`, titles)
+    expect(display.label).toBe('两张图对得很齐——任务管理 ad2ae9')
+    expect(display.full).toBe(`两张图对得很齐——任务管理 · session:${sessionId}`)
+    expect(display.sessionCode).toBe('ad2ae9')
+  })
+
+  it('falls back to a generic session label when the title is missing', () => {
+    const display = formatProjectDisplay(`session:${sessionId}`, new Map())
+    expect(display.label).toBe('会话 ad2ae9')
+    expect(display.full).toContain(sessionId)
+  })
+
+  it('loads titles from session-flow index files and decorates entries', async () => {
+    const home = path.join(base, 'home')
+    const flow = path.join(home, 'session-flow')
+    await mkdir(flow, { recursive: true })
+    await writeFile(path.join(flow, 'index---C-Users-29294-Desktop-project-myProject--.json'), JSON.stringify({
+      version: 9,
+      sessions: { [sessionId]: { id: sessionId, title: '两张图对得很齐——任务管理' } },
+    }))
+    const prev = process.env['DSH_HOME']
+    process.env['DSH_HOME'] = home
+    try {
+      const titles = await loadSessionTitles()
+      expect(titles.get(sessionId)).toBe('两张图对得很齐——任务管理')
+      const row = {
+        name: 'ajv', version: '6.15.0', ecosystem: 'npm' as const,
+        source: 'package-lock.json', archivedPath: 'package-lock.json',
+        lockfileHash: 'abc', capturedAt: '2026-01-01T00:00:00.000Z',
+        project: `session:${sessionId}`,
+      }
+      const [decorated] = decorateEntries([row], titles)
+      expect(decorated?.projectDisplay.label).toBe('两张图对得很齐——任务管理 ad2ae9')
+      const result = filterEntries([row], { q: '两张图' }, 1, titles)
+      expect(result.entries).toHaveLength(1)
+      expect(result.entries[0]?.projectDisplay.label).toBe('两张图对得很齐——任务管理 ad2ae9')
+    } finally {
+      if (prev === undefined) delete process.env['DSH_HOME']
+      else process.env['DSH_HOME'] = prev
+      clearSessionTitleCache()
+    }
+  })
+
+  it('prefers the live session project cache title over the index snapshot', async () => {
+    const home = path.join(base, 'live-home')
+    const flow = path.join(home, 'session-flow')
+    const live = path.join(home, 'storages', 'session_projcache', 'sessions')
+    await mkdir(flow, { recursive: true })
+    await mkdir(live, { recursive: true })
+    await writeFile(path.join(flow, 'index---C-Users-29294-Desktop-project-myProject--.json'), JSON.stringify({
+      sessions: { [sessionId]: { id: sessionId, title: '旧的快照标题' } },
+    }))
+    await writeFile(path.join(live, `${sessionId}.json`), JSON.stringify({
+      record: { rows: { title: { ver: 1, seq: 12, val: '前置提示归档索引依赖' } } },
+    }))
+    const prev = process.env['DSH_HOME']
+    process.env['DSH_HOME'] = home
+    try {
+      const titles = await loadSessionTitles([`session:${sessionId}`])
+      expect(titles.get(sessionId)).toBe('前置提示归档索引依赖')
+      const display = formatProjectDisplay(`session:${sessionId}`, titles)
+      expect(display.label).toBe('前置提示归档索引依赖 ad2ae9')
+    } finally {
+      if (prev === undefined) delete process.env['DSH_HOME']
+      else process.env['DSH_HOME'] = prev
+      clearSessionTitleCache()
+    }
+  })
+
+  it('derives a title from the session log when the index snapshot is stale', async () => {
+    const home = path.join(base, 'fallback-home')
+    const logDir = path.join(home, 'sessions', '--workspace--', sessionId)
+    await mkdir(logDir, { recursive: true })
+    const firstEvent = {
+      type: 'agent/inbox/spliced',
+      data: {
+        inserted: [{
+          role: 'user',
+          content: [{ type: 'text', text: '你看一下，我们新的会话在前置提示里有没有归档索引依赖' }],
+        }],
+      },
+    }
+    await writeFile(path.join(logDir, 'session.v4.jsonl.zstd'), zstdCompressSync(JSON.stringify(firstEvent) + '\n'))
+    const prev = process.env['DSH_HOME']
+    process.env['DSH_HOME'] = home
+    try {
+      const titles = await loadSessionTitles([`session:${sessionId}`])
+      expect(titles.get(sessionId)).toBe('你看一下，我们新的会话在前置提示里有没有归档索引依赖')
+      const display = formatProjectDisplay(`session:${sessionId}`, titles)
+      expect(display.label).toBe('你看一下，我们新的会话在前置提示里有没有归档索引依赖 ad2ae9')
+    } finally {
+      if (prev === undefined) delete process.env['DSH_HOME']
+      else process.env['DSH_HOME'] = prev
+      clearSessionTitleCache()
+    }
   })
 })

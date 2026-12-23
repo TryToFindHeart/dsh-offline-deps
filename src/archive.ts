@@ -87,6 +87,8 @@ export interface IndexQueryResult {
   readonly archiveRoot: string
   readonly indexFile: string
   readonly total: number
+  /** 原始索引行数（去重前）。 */
+  readonly rawTotal: number
   readonly entries: readonly DependencyEntry[]
   readonly truncated: boolean
 }
@@ -96,7 +98,10 @@ export interface ArchiveSummary {
   readonly exists: boolean
   readonly indexFile: string
   readonly archiveRoot: string
+  /** 原始索引行数（去重前）。 */
   readonly total: number
+  /** 按生态 + 包名 + 版本去重后的依赖数量。 */
+  readonly uniqueTotal: number
   readonly byEcosystem: Readonly<Record<string, number>>
   readonly lockfiles: number
   readonly lastCapturedAt?: string
@@ -126,6 +131,24 @@ function escapeCell(value: string): string {
   return value.replace(/\|/gu, '\\|').replace(/\r?\n/gu, ' ')
 }
 
+/** 唯一依赖身份：同一生态、包名与版本在多个 lockfile 中只算一个依赖。 */
+export function entryKey(entry: Pick<DependencyEntry, 'ecosystem' | 'name' | 'version'>): string {
+  return `${entry.ecosystem}|${entry.name}|${entry.version}`
+}
+
+/** 按依赖身份去重，保留首次出现顺序。 */
+export function dedupeEntries(entries: readonly DependencyEntry[]): DependencyEntry[] {
+  const seen = new Set<string>()
+  const unique: DependencyEntry[] = []
+  for (const entry of entries) {
+    const key = entryKey(entry)
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(entry)
+  }
+  return unique
+}
+
 /**
  * Render the session-start prompt for an existing dependency index.
  *
@@ -144,7 +167,7 @@ export function renderDependencyPrompt(summary: ArchiveSummary, entries: readonl
     .map(([ecosystem, count]) => `${ecosystem}:${count}`)
     .join(', ')
   const header = [
-    `A dependency index exists at ${summary.indexFile} (${INDEX_FILE}): ${summary.total} dependencies across ${summary.lockfiles} lockfile(s)${distribution === '' ? '' : ` (${distribution})`}.`,
+    `A dependency index exists at ${summary.indexFile} (${INDEX_FILE}): ${summary.uniqueTotal} unique dependencies (${summary.total} raw index rows) across ${summary.lockfiles} lockfile(s)${distribution === '' ? '' : ` (${distribution})`}.`,
     'Here is the index list (依赖索引列表):',
   ]
   if (entries.length === 0) {
@@ -160,9 +183,8 @@ export function renderDependencyPrompt(summary: ArchiveSummary, entries: readonl
     '| --- | --- | --- | --- |',
     ...shown.map(entry => `| ${escapeCell(entry.name)} | ${escapeCell(entry.version)} | ${entry.ecosystem} | ${escapeCell(entry.source)} |`),
   ]
-  // The session prompt passes a pre-truncated slice, so derive the hidden
-  // count from summary.total to keep the "more" notice accurate.
-  const hidden = Math.max(0, summary.total - shown.length)
+  // The session prompt passes a pre-truncated deduplicated slice.
+  const hidden = Math.max(0, summary.uniqueTotal - shown.length)
   const more = hidden > 0
     ? `\n\n… and ${hidden} more are not shown (table truncated to the first ${shown.length}); call dep_index for the full list. 表格仅显示前 ${shown.length} 个，还有 ${hidden} 个未列出。`
     : ''
@@ -392,19 +414,21 @@ export class DependencyArchiveRuntime {
 
   /** 查询索引。 */
   async query(options: IndexQueryOptions = {}): Promise<IndexQueryResult> {
-    const entries = await this.readIndex()
+    const raw = await this.readIndex()
+    const deduplicated = dedupeEntries(raw)
     const nameFilter = options.name?.toLowerCase()
-    const filtered = entries.filter(entry => {
+    const filtered = deduplicated.filter(entry => {
       if (options.ecosystem !== undefined && entry.ecosystem !== options.ecosystem) return false
       if (nameFilter !== undefined && !entry.name.toLowerCase().includes(nameFilter)) return false
       return true
     })
-    const limit = options.limit ?? 200
+    const limit = options.limit ?? Number.MAX_SAFE_INTEGER
     return {
       ok: true,
       archiveRoot: this.config.archiveRoot,
       indexFile: this.indexFile(),
       total: filtered.length,
+      rawTotal: raw.length,
       entries: filtered.slice(0, limit),
       truncated: filtered.length > limit,
     }
@@ -412,7 +436,8 @@ export class DependencyArchiveRuntime {
 
   /** 索引摘要，供会话提示使用。 */
   async summary(): Promise<ArchiveSummary> {
-    const entries = await this.readIndex()
+    const raw = await this.readIndex()
+    const entries = dedupeEntries(raw)
     const byEcosystem: Record<string, number> = {}
     for (const entry of entries) byEcosystem[entry.ecosystem] = (byEcosystem[entry.ecosystem] ?? 0) + 1
     let lastCapturedAt: string | undefined
@@ -420,12 +445,13 @@ export class DependencyArchiveRuntime {
       if (lastCapturedAt === undefined || entry.capturedAt > lastCapturedAt) lastCapturedAt = entry.capturedAt
     }
     return {
-      exists: entries.length > 0,
+      exists: raw.length > 0,
       indexFile: this.indexFile(),
       archiveRoot: this.config.archiveRoot,
-      total: entries.length,
+      total: raw.length,
+      uniqueTotal: entries.length,
       byEcosystem,
-      lockfiles: new Set(entries.map(entry => entry.archivedPath)).size,
+      lockfiles: new Set(raw.map(entry => entry.archivedPath)).size,
       ...(lastCapturedAt === undefined ? {} : { lastCapturedAt }),
     }
   }

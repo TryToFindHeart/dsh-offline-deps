@@ -11,8 +11,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Configurable dependency archiving: `dep_archive` copies project lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl`; `dep_index` looks them up offline. Successful dependency-install commands are auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists. Configurable via `archiveRoot`, `autoArchive`, `autoArchivePrompt` and `sessionPromptName`.
 - `dep_backfill` replays install commands from retained DSH session logs (`$DSH_HOME/sessions/**/session.v*.jsonl.zstd`), locates their working directories, and copies lockfiles found there into the archive — recovering dependencies installed in another directory or session after the fact.
 - `dep_vault` materializes real, offline-installable package files for an archived lockfile: verifies npm tarballs and Python wheels against `integrity` hashes, builds a standard npm `cacache` and Python wheelhouse, and writes `OFFLINE-INSTALL.md` with a one-command offline reinstall. Enabled by default via `offlineVault` / `offlineVaultMaxPackages` (default 2000); packages without `integrity` or failing verification are skipped and reported.
-- A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/repro-audit/*` back the page (state/config/archive); settings are persisted through `configEditor.edit`.
+- A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/repro-audit/*` back the page (state/entries/config/archive/backfill); settings are persisted through `configEditor.edit`.
+- The settings-page dependency table shows 10 rows at a time with a "Load more" button and fuzzy search across name, version, ecosystem, source and project, backed by `POST /api/repro-audit/entries`.
 - The session system-prompt section now renders the dependency index as a Markdown table (name / version / ecosystem / source / project).
+- The index is deduplicated by ecosystem + package name + version for display and session prompts: `summary.uniqueTotal` and `query.total` report unique dependencies while `summary.total` and `query.rawTotal` retain the raw index row count. The settings page shows both the unique total and the raw row count, plus the shown/available count for the current list.
+- The settings-page Project column resolves `session:<id>` tags against DSH's live session project cache (with the session-flow index and compressed session logs as fallbacks) and renders `<session title> <short code>`; long labels scroll horizontally and a left click copies the full title plus session id.
 
 ### Fixed
 
@@ -20,6 +23,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Install-command detection now covers compound commands, `Set-Location`/`cd` working-directory hints and additional argument fields, so dependencies installed outside the default workspace root are archived.
 - `OFFLINE-INSTALL.md` is always written as UTF-8 from the shared renderer; added a Chinese-title assertion in the test suite to guard against encoding regressions.
 - Documentation rewritten in English and Simplified Chinese to match the seven tools, session-log backfill, offline vault, settings page and current configuration defaults; the unused Spanish, Portuguese and Hindi READMEs were removed.
+- Settings-page dependency table falls back to client-side deduplication, filtering and paging over `GET /state` when a running host has not yet loaded `POST /entries`, preventing an empty "0 / 0" table; a non-intrusive notice prompts to restart DSH for full-index search and paging. The "Load more" button sits below the table, and the shown/total counts use the same deduplicated semantics as the normal path.
+- Removed the 200-row cap on `GET /state` and the default `query()` limit, plus the 2000-row cap on `POST /entries`; the full deduplicated index is now available without an arbitrary row ceiling.
+- Sessions newer than the last `session-flow` index snapshot no longer show a generic label: their title is derived from the first user message in `session.v4.jsonl.zstd`, and unresolvable sessions show "会话 <short code>" instead of "未命名会话".
+- The Project column prefers the live session name from `$DSH_HOME/storages/session_projcache/sessions/<id>.json` over the stale session-flow snapshot, and shows the full session name instead of truncating it to 10 characters.
 
 ## [0.1.19] - 2026-12-22
 
