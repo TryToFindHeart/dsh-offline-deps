@@ -218,7 +218,7 @@ async function defaultPipRunner(args: readonly string[]): Promise<void> {
 }
 
 /** 生成离线安装说明。 */
-function renderInstallGuide(vaultDir: string, npmCacheDir: string | undefined, pipWheelhouseDir: string | undefined, packageCount: number): string {
+export function renderInstallGuide(vaultDir: string, npmCacheDir: string | undefined, pipWheelhouseDir: string | undefined, packageCount: number): string {
   const lines = [
     '# 离线依赖包仓库',
     '',

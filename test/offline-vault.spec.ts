@@ -99,6 +99,7 @@ describe('offline vault materialization', () => {
     const dirs = await readdir(indexDir)
     expect(dirs.length).toBeGreaterThan(0)
     const guide = await readFile(path.join(result.vaultDir, 'OFFLINE-INSTALL.md'), 'utf8')
+    expect(guide).toContain('# 离线依赖包仓库')
     expect(guide).toContain('npm ci --offline --cache')
     expect(result.installCommand).toContain('npm ci --offline --cache')
   })
