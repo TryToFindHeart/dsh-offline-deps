@@ -10,9 +10,9 @@
 
 **Would someone else be able to reproduce this analysis — and has anything drifted since you recorded it?**
 
-*A bounded, read-only scan that records the commit, lockfiles, environment, data hashes, figures, seeds and run commands; a drift check against that record; and a report card you can hand to a reviewer.*
+*A bounded, read-only scan that records the commit, lockfiles, environment, data hashes, figures, seeds and run commands; a drift check against that record; and a report card you can hand to a reviewer. It also archives dependency lockfiles and real offline-installable package files so work can continue without a network.*
 
-[简体中文](README-zh.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
+[简体中文](README-zh.md)
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24.9-brightgreen.svg)]()
@@ -26,8 +26,11 @@
 - **`repro_manifest`** scans a workspace project and records: git commit + dirty state, dependency lockfiles, environment pins (`.nvmrc`, `.python-version`, `pyproject.toml`, Dockerfile…), input-data hashes, figure hashes, notebooks, explicit random seeds (`random_state`, `np.random.seed`, `set.seed`, `torch.manual_seed`…) and runnable commands (package.json scripts, Makefile targets, `run`/`reproduce`/`analysis` entry scripts).
 - **`repro_check`** re-scans and compares: an artifact that **changed** or **disappeared** is a finding — so a data file edited after the manifest is caught.
 - **`repro_card`** renders the evidence as Markdown + SARIF 2.1.0, with every gap, its severity and a concrete suggestion.
-- **`dep_archive`** copies a project's dependency lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl` for offline lookup. **`dep_index`** queries that index so offline development can reuse dependencies already downloaded by the AI instead of hand-fetching them again. A successful dependency-install command is auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists.
-- **`dep_vault`** verifies and downloads the real package files referenced by an archived lockfile (using its `integrity` hashes), builds a local npm cache and Python wheelhouse, and writes `OFFLINE-INSTALL.md` so an offline machine can reinstall the same set with one command. Packages without an integrity hash, or failing verification, are skipped and reported rather than stored.
+- **`dep_archive`** copies a project's dependency lockfiles into a unified archive root (never moving the originals), parses package names/versions, and rebuilds `index.jsonl` for offline lookup. A successful install command is auto-archived via the `tools/result` event; `autoArchive` also triggers a real package vault when enabled.
+- **`dep_index`** queries `index.jsonl` by package name or ecosystem so offline development can reuse dependencies already downloaded by the AI instead of guessing versions or fetching again. When an index exists, a system-prompt section advertises it to the agent.
+- **`dep_backfill`** replays install commands recorded in DSH session logs (`$DSH_HOME/sessions/**/session.v*.jsonl.zstd`), locates their working directories, and copies any lockfile found there into the archive — recovering dependencies installed in another directory or session after the fact.
+- **`dep_vault`** verifies and downloads the real package files referenced by an archived lockfile (using its `integrity` hashes), builds a standard npm `cacache` and Python wheelhouse, and writes `OFFLINE-INSTALL.md` so an offline machine can reinstall the same set with one command. Packages without an integrity hash, or failing verification, are skipped and reported rather than stored.
+- **Settings page** (`/api/repro-audit/*`): the web client ships a Dependency Archive settings page backed by three host routes for live state, validated config edits and manual archiving; config changes refresh the system-prompt index immediately.
 
 Levels: `reproducible` (no error/warning gap), `partial` (warnings only), `not_reproducible` (any error gap or drift), `unknown` (reserved).
 
@@ -36,14 +39,14 @@ Levels: `reproducible` (no error/warning gap), `partial` (warnings only), `not_r
   <img src="https://raw.githubusercontent.com/PerryLink/dsh-repro-audit/main/docs/assets/dsh-repro-audit-flow-v5-light.svg" width="100%" alt="dsh-repro-audit structure: a read-only bounded scan collects git commit and dirty state, lockfiles, environment pins, data and figure hashes, seeds and run commands; the manifest records artifacts and gaps and derives a level; a re-scan compares against the manifest for changed, missing or added artifacts and renders a Markdown + SARIF report card; the verdict stays with the reviewer">
 </picture>
 
-*Structure: scan → record → check; `gaps[]` and `level` are the two outputs, and a changed or missing artifact is a drift finding rather than a failure of the analysis. The token labels inside the diagram are the real tool, gap and field names, so the same picture serves all five languages.*
+*Structure: scan → record → check; `gaps[]` and `level` are the two outputs, and a changed or missing artifact is a drift finding rather than a failure of the analysis. The token labels inside the diagram are the real tool, gap and field names, so the same picture serves both languages.*
 
 ## What it does not do
 
 - **No execution.** Project code is never run; the only subprocesses are `git rev-parse` and `git status`, with a timeout and no shell.
-- **No upload, no build.** It does not fetch data, install dependencies, or reproduce figures.
+- **No execution, no build of project code.** It does not run the project's code, install dependencies into the project, or reproduce figures. The only downloads are the real package files for an offline vault, verified against lockfile `integrity` hashes and written to the archive root, never to the source project.
 - **No truth claim.** A manifest proves these bytes existed; it does not prove the analysis is correct or complete.
-- **No UI.** JSON + Markdown + SARIF only.
+- **No standalone UI.** Tools return JSON + Markdown + SARIF; the only UI is the host's Dependency Archive settings page.
 
 ## Gap codes
 
@@ -75,6 +78,32 @@ Error gaps make the level `not_reproducible`; warnings make it `partial`.
 ### `repro_card`
 
 `{ manifest, drift? }` → `{ ok, markdown, sarif }`.
+
+### `dep_archive`
+
+`{ path?, projectLabel? }` → `{ ok, result, error }`. `path` is a workspace-relative project directory (defaults to the workspace root); `projectLabel` tags indexed entries by project. `result` contains the archived lockfile list, total dependency count and `index.jsonl` path.
+
+### `dep_index`
+
+`{ name?, ecosystem?, limit? }` → `{ ok, result, error }`. `name` is a case-insensitive substring; `ecosystem` restricts to `npm`/`pnpm`/`yarn`/`bun`/`python`/`rust`/`go`/`php`/`ruby`/`r`/`unknown`; `limit` defaults to 200.
+
+### `dep_backfill`
+
+`{ days? }` → `{ ok, result, error }`. Replays install commands from retained DSH session logs; `days` limits the lookback window. Returns scanned session count, installs found, archived directories, lockfiles and any errors. Never executes commands or modifies original directories.
+
+### `dep_vault`
+
+`{ lockfile?, maxPackages? }` → `{ ok, result, error }`. `lockfile` is the filename of an archived lockfile inside the archive root (omit to use the most recently archived one); `maxPackages` defaults to 2000, cap 2000. Results include the vault path, npm/Python subdirectories, package count, bytes, offline install command and warnings (verification failures or missing `integrity`). Artifacts are written to `<name>-packages/` beside the lockfile (`npm/` + `cacache` for npm, `pip/` wheelhouse for Python) without modifying the source project.
+
+### Settings page & host routes
+
+The web client plugin mounts a Dependency Archive settings page (live config forms, manual archive triggers, browsable dependency-index table) on three exact routes registered via `connection.fetch.register`:
+
+| Route | Purpose |
+|---|---|
+| `GET /api/repro-audit/state` | resolved config, archive root/index path, index summary and dependency rows |
+| `POST /api/repro-audit/config` | persist validated config via `configEditor.edit` |
+| `POST /api/repro-audit/archive` | manually archive and index a project |
 
 ### Error codes
 
@@ -109,9 +138,11 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 | `autoArchivePrompt` | `true` | advertise the dependency index in the system prompt when it exists |
 | `sessionPromptName` | `dependency-index` | section name of the injected system-prompt hint |
 | `offlineVault` | `true` | automatically download and cache real package files after archiving (set `false` to disable) |
-| `offlineVaultMaxPackages` | `100` | per-archive package cap for automatic downloads; the `dep_vault` tool accepts a higher explicit limit |
+| `offlineVaultMaxPackages` | `2000` | per-lockfile package cap for automatic vault downloads; explicit `dep_vault` calls use the same default/cap |
 
 Ignored directories: `.git`, `node_modules`, `.venv`, `dist`, `build`, `target`, `__pycache__`, `coverage`, `.next`, caches, `.repro-audit`, plus the configured store root when it is inside the project.
+
+The settings page may write `enabled`, `root`, `workspaceRoot`, `maxFiles`, `maxDepth`, `maxFileBytes`, `archiveRoot`, `autoArchive`, `autoArchivePrompt` and `sessionPromptName`; `offlineVault` and `offlineVaultMaxPackages` are configured through `cordis.patch.yml` or profile config.
 
 ## Security boundaries
 
@@ -120,6 +151,8 @@ Ignored directories: `.git`, `node_modules`, `.venv`, `dist`, `build`, `target`,
   the manifest cannot include its own records.
 - Symlinks inside the project are reported and skipped, never followed.
 - The offline vault only downloads packages whose lockfile entry carries an `integrity` hash, verifies every download, and deletes any file that fails verification; no package code is executed and the source project is never modified.
+- Session-log backfill reads compressed `$DSH_HOME/sessions` logs with bounded file count, file size and recursion depth; it never executes commands or writes to the original directories.
+- Config writes from the settings page are validated against the known schema keys before persistence; invalid values fail loudly with a readable error.
 - Hash caps prevent memory blow-ups; the file cap is reported, not ignored.
 - `git` runs with fixed read-only arguments, a 5 s timeout and `windowsHide`; no shell.
   Repository-local fsmonitor hooks are disabled (`-c core.fsmonitor=false`) and
@@ -137,7 +170,7 @@ The README hero is now a **real tool-result-card screenshot**, `docs/assets/dsh-
 
 *Animated: the benchmark adapter's real stdout — one fresh `mkdtemp` per recipe case, isolated git fixtures, drift applied after the manifest, no network (re-run 2026-11-21).*
 
-**52 tests**: dependency archiving & indexing (lockfile parsing incl. pnpm v9 quoted keys/peer suffixes, install-command detection, archive + index build, offline lookup and session prompt), offline vault (npm tarball + Python wheel extraction from integrity, npm cache + wheelhouse layout, install guide, verification failure and missing-integrity skip), scanning (lockfiles/data/figures/seeds/commands/runtimes, `node_modules` skipped, symlinks skipped but reported, project config not counted as data, lowercase `.r` scripts, file cap, own store excluded (including through symlinked/short workspace paths), fsmonitor hook not executed, inherited GIT_* ignored), manifest levels (clean → reproducible, no seed → partial, no git → not_reproducible, dirty → partial, empty project gap set), drift (changed data + missing figure, clean re-check), runtime (valid REP record, inline manifest, saved manifest with project path, malformed saved manifests rejected with `INVALID_MANIFEST`, symlinked manifest escape rejected, path escape), tools (schemas, manifest→check→card end-to-end, failure branch, malformed card input), package contract.
+**52 tests**: dependency archiving & indexing (lockfile parsing incl. pnpm v9 quoted keys/peer suffixes, install-command detection, archive + index build, offline lookup and session prompt, UTF-8 Chinese install guide title), session-log backfill (zstd log parsing, install-command detection, absolute working-directory archiving), offline vault (npm tarball + Python wheel extraction from integrity, npm cache + wheelhouse layout, install guide, verification failure and missing-integrity skip), scanning (lockfiles/data/figures/seeds/commands/runtimes, `node_modules` skipped, symlinks skipped but reported, project config not counted as data, lowercase `.r` scripts, file cap, own store excluded (including through symlinked/short workspace paths), fsmonitor hook not executed, inherited GIT_* ignored), manifest levels (clean → reproducible, no seed → partial, no git → not_reproducible, dirty → partial, empty project gap set), drift (changed data + missing figure, clean re-check), runtime (valid REP record, inline manifest, saved manifest with project path, malformed saved manifests rejected with `INVALID_MANIFEST`, symlinked manifest escape rejected, path escape), tools (schemas, manifest→check→card end-to-end, failure branch, malformed card input), package contract.
 
 ### Synthetic reproducibility benchmark
 
@@ -187,6 +220,7 @@ Unit-test sample matrix (the same scenarios are also covered by unit tests):
 - No `.gitignore` awareness: ignored-but-present files are still hashed if they are data/figure/extensions.
 - The repro benchmark is synthetic and small (10 recipe cases): it measures scanner-level gap and drift rules, not real-world reproducibility. A 1.0 score is a regression baseline, not an unbiased estimate of accuracy on real repositories.
 - The benchmark needs `git`; on a machine without it `bench:repro` exits with code 2 and writes no results.
+- The offline vault only covers packages whose lockfile entries provide an `integrity` hash; packages without one are skipped and reported.
 
 ## License
 

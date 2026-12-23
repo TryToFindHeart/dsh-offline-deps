@@ -9,12 +9,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Configurable dependency archiving: `dep_archive` copies project lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl`; `dep_index` looks them up offline. Successful dependency-install commands are auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists. Configurable via `archiveRoot`, `autoArchive`, `autoArchivePrompt` and `sessionPromptName`.
+- `dep_backfill` replays install commands from retained DSH session logs (`$DSH_HOME/sessions/**/session.v*.jsonl.zstd`), locates their working directories, and copies lockfiles found there into the archive — recovering dependencies installed in another directory or session after the fact.
+- `dep_vault` materializes real, offline-installable package files for an archived lockfile: verifies npm tarballs and Python wheels against `integrity` hashes, builds a standard npm `cacache` and Python wheelhouse, and writes `OFFLINE-INSTALL.md` with a one-command offline reinstall. Enabled by default via `offlineVault` / `offlineVaultMaxPackages` (default 2000); packages without `integrity` or failing verification are skipped and reported.
 - A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/repro-audit/*` back the page (state/config/archive); settings are persisted through `configEditor.edit`.
 - The session system-prompt section now renders the dependency index as a Markdown table (name / version / ecosystem / source / project).
 
 ### Fixed
 
 - `dep_archive` now parses pnpm v9 lockfiles with quoted `name@version` keys and peer-dependency suffixes; absolute `cwd` from install commands is honored as the workspace root instead of being rejected as out-of-bounds.
+- Install-command detection now covers compound commands, `Set-Location`/`cd` working-directory hints and additional argument fields, so dependencies installed outside the default workspace root are archived.
+- `OFFLINE-INSTALL.md` is always written as UTF-8 from the shared renderer; added a Chinese-title assertion in the test suite to guard against encoding regressions.
+- Documentation rewritten in English and Simplified Chinese to match the seven tools, session-log backfill, offline vault, settings page and current configuration defaults; the unused Spanish, Portuguese and Hindi READMEs were removed.
 
 ## [0.1.19] - 2026-12-22
 

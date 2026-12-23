@@ -12,9 +12,9 @@
 
 *有界、只读的扫描：记录 commit、lockfile、环境、数据哈希、图表、seed 与运行命令；对照这份记录做漂移检查；生成可直接交给评审的报告卡。*
 
-*新增：自动归档 AI 下载的依赖并建立离线索引，在会话开始时提示索引是否存在，离线开发时直接查索引而不必重新联网下载。*
+*新增：自动归档 AI 下载的依赖、回溯历史事件补档，并备份真实离线安装包；会话开始时提示索引是否存在，断网时直接查索引、按一条命令重装同一批依赖。*
 
-[English](README.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
+[English](README.md)
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24.9-brightgreen.svg)]()
@@ -28,9 +28,11 @@
 - **`repro_manifest`** 扫描工作区中的一个项目并记录：git commit + 工作区脏状态、依赖 lockfile、环境版本固定（`.nvmrc`、`.python-version`、`pyproject.toml`、Dockerfile……）、输入数据哈希、图表哈希、notebook、显式随机种子（`random_state`、`np.random.seed`、`set.seed`、`torch.manual_seed`……）以及可运行命令（package.json scripts、Makefile targets、`run`/`reproduce`/`analysis` 入口脚本）。
 - **`repro_check`** 重新扫描并对比：**发生变化**或**消失**的产物都会成为一项发现 —— 因此清单生成后被修改过的数据文件也能被抓住。
 - **`repro_card`** 把证据渲染为 Markdown + SARIF 2.1.0，逐项列出缺口、严重级别和具体建议。
-- **`dep_archive`** 把项目中的 lockfile 复制到统一归档目录，解析包名与版本，重建 `index.jsonl` 离线索引。AI 成功执行依赖安装命令（`npm install`、`pip install`、`cargo add` 等）后会自动触发归档。
-- **`dep_index`** 按包名或生态查询离线索引，离线环境下无需联网即可确认已有依赖及版本。
-- **`dep_vault`** 从归档的 lockfile 按 `integrity` 校验并下载真实包文件，在本机建好 npm 缓存与 Python wheelhouse；生成 `OFFLINE-INSTALL.md`，让断网环境能用一条命令重装同一批依赖。缺失 integrity 或校验不通过的包会被跳过并报告，绝不落盘。
+- **`dep_archive`** 把项目中的 lockfile 复制到统一归档目录（只拷贝、不搬走原件），解析包名与版本，重建 `index.jsonl` 离线索引。AI 成功执行依赖安装命令（`npm install`、`pip install`、`cargo add` 等）后会自动触发归档；开启 `offlineVault` 时还会顺带备份真实安装包。
+- **`dep_index`** 按包名或生态查询离线索引，离线环境下无需联网即可确认已有依赖及版本；索引存在时会在会话系统提示中自动告知 AI。
+- **`dep_backfill`** 从 DSH 会话日志（`$DSH_HOME/sessions/**/session.v*.jsonl.zstd`）回放历史安装命令，定位其工作目录并把其中的 lockfile 补拷一份到归档目录，找回那些在别的目录或会话里下载、事后才想起要归档的依赖。
+- **`dep_vault`** 从归档的 lockfile 按 `integrity` 校验并下载真实包文件，在本机建好标准 npm `cacache` 缓存与 Python wheelhouse；生成 `OFFLINE-INSTALL.md`，让断网环境能用一条命令重装同一批依赖。缺失 integrity 或校验不通过的包会被跳过并报告，绝不落盘。
+- **设置页**：Web 端提供「依赖归档」设置页，通过 `/api/repro-audit/*` 三个宿主路由展示实时配置、保存校验后的配置、手动触发归档与浏览依赖索引表；配置变更后系统提示中的索引会立即刷新。
 
 级别：`reproducible`（没有 error/warning 级缺口）、`partial`（只有 warning）、`not_reproducible`（存在任何 error 级缺口或漂移）、`unknown`（保留）。
 
@@ -39,14 +41,14 @@
   <img src="https://raw.githubusercontent.com/PerryLink/dsh-repro-audit/main/docs/assets/dsh-repro-audit-flow-v5-light.svg" width="100%" alt="dsh-repro-audit 结构图：有界只读扫描收集 git commit 与脏状态、lockfile、环境钉、数据与图表哈希、seed 与运行命令；清单记录产物与缺口并推导级别；重新扫描后与清单比对，抓出变化、缺失或新增的产物，渲染为 Markdown + SARIF 报告卡；结论留给审阅人">
 </picture>
 
-*结构：扫描 → 记录 → 核对；`gaps[]` 与 `level` 是两条输出，产物变化或缺失属于漂移发现，而不是分析失败。图内只有工具名、缺口代码与字段名，五语共用同一张结构图。*
+*结构：扫描 → 记录 → 核对；`gaps[]` 与 `level` 是两条输出，产物变化或缺失属于漂移发现，而不是分析失败。图内只有工具名、缺口代码与字段名，中英双语共用同一张结构图。*
 
 ## 它不做什么
 
 - **不执行代码。** 绝不运行项目代码；唯一的子进程是 `git rev-parse` 和 `git status`，带超时且不经 shell。
-- **不上传、不构建。** 它不抓取数据、不主动安装依赖，也不复现图表；依赖安装由 AI 执行，插件只负责在安装成功后归档 lockfile 并建立索引。
+- **不执行项目代码、不替项目构建。** 它不运行项目代码、不向源项目安装依赖，也不复现图表。唯一的下载行为是为离线仓库按 lockfile 的 `integrity` 校验并拉取真实包文件，且只写入归档目录，绝不改动源项目。
 - **不声称结论为真。** 清单只能证明这些字节曾经存在，不能证明分析正确或完整。
-- **没有 UI。** 只输出 JSON、Markdown 与 SARIF。
+- **没有独立 UI。** 工具输出 JSON、Markdown 与 SARIF；界面只有宿主提供的「依赖归档」设置页。
 
 ## 缺口代码
 
@@ -87,9 +89,23 @@ error 级缺口会把级别降为 `not_reproducible`；warning 会把级别降�
 
 `{ name?, ecosystem?, limit? }` → `{ ok, result, error }`。`name` 是包名子串（不区分大小写），`ecosystem` 限定生态（npm/pnpm/yarn/bun/python/rust/go/php/ruby/r/unknown），`limit` 默认 200。
 
+### `dep_backfill`
+
+`{ days? }` → `{ ok, result, error }`。从保留的 DSH 会话日志中回放安装命令，`days` 可限定回溯天数。返回扫描会话数、发现的下载次数、归档目录数、lockfile 列表及错误列表；不执行任何命令，也不修改原目录。
+
 ### `dep_vault`
 
-`{ lockfile?, maxPackages? }` → `{ ok, result, error }`。`lockfile` 是已归档 lockfile 的文件名（省略时按最近归档的取）；`maxPackages` 默认 100，上限 2000。结果包含 vault 路径、npm/Python 子目录、下载数量、跳过数量与警告（含校验失败或缺 integrity 的包）。产物写在归档目录下的 `<name>-packages/`（npm 为 `npm/` + cacache，Python 为 `pip/` wheelhouse），不修改被归档的项目。
+`{ lockfile?, maxPackages? }` → `{ ok, result, error }`。`lockfile` 是已归档 lockfile 的文件名（省略时按最近归档的取）；`maxPackages` 默认 2000，上限 2000。结果包含 vault 路径、npm/Python 子目录、包数量、字节数、离线安装命令与警告（含校验失败或缺 integrity 的包）。产物写在归档目录下的 `<name>-packages/`（npm 为 `npm/` + cacache，Python 为 `pip/` wheelhouse），不修改被归档的项目。
+
+### 设置页与宿主路由
+
+Web 端「依赖归档」设置页提供实时配置表单、手动归档触发与可浏览的依赖索引表，由 `connection.fetch.register` 注册的三个精确路由支撑：
+
+| 路由 | 用途 |
+|---|---|
+| `GET /api/repro-audit/state` | 解析后的配置、归档根目录与索引路径、索引摘要与依赖行 |
+| `POST /api/repro-audit/config` | 通过 `configEditor.edit` 保存校验后的配置 |
+| `POST /api/repro-audit/archive` | 手动归档并建立某个项目的依赖索引 |
 
 ### 错误码
 
@@ -124,15 +140,19 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 | `autoArchivePrompt` | `true` | 在会话系统提示中告知依赖索引是否存在 |
 | `sessionPromptName` | `dependency-index` | 依赖索引提示段的稳定名称 |
 | `offlineVault` | `true` | 归档成功后自动按 lockfile 的 integrity 下载并缓存真实包文件（可改 `false` 关闭） |
-| `offlineVaultMaxPackages` | `100` | 自动下载的单次包数上限（防磁盘暴涨；`dep_vault` 工具可单独指定更高值） |
+| `offlineVaultMaxPackages` | `2000` | 自动下载的单次包数上限（防磁盘暴涨；`dep_vault` 工具同样以此作为默认与上限） |
 
 忽略的目录：`.git`、`node_modules`、`.venv`、`dist`、`build`、`target`、`__pycache__`、`coverage`、`.next`、各缓存目录、`.repro-audit`，以及配置的存储根目录（当其位于项目内时）。
+
+设置页允许写入 `enabled`、`root`、`workspaceRoot`、`maxFiles`、`maxDepth`、`maxFileBytes`、`archiveRoot`、`autoArchive`、`autoArchivePrompt`、`sessionPromptName`；`offlineVault` 与 `offlineVaultMaxPackages` 通过 `cordis.patch.yml` 或 profile 配置。
 
 ## 安全边界
 
 - 项目只读；记录写入 `root` 下。若存储目录位于被扫描的树内（默认的 `.repro-audit/`），该目录会被排除，因此清单不会把自己生成的记录也纳入。
 - 项目内的符号链接会被报告并跳过，绝不跟随。
 - 离线包仓库只下载 lockfile 中带 `integrity` 校验值的包，下载后逐包核对哈希；校验失败的文件立即删除并报告，不会进入缓存。下载过程不执行任何包内代码，也不修改源项目。
+- 会话日志回溯只读 `$DSH_HOME/sessions` 下的压缩日志，对文件数、单文件大小与递归深度设限；不执行任何命令，也不写入原目录。
+- 设置页写回的配置在持久化前会按键名校验，非法值直接报错而不是静默忽略。
 - 哈希上限用于防止内存暴涨；达到文件数上限时会报告，而不是静默忽略。
 - `git` 以固定的只读参数运行，5 秒超时，并启用 `windowsHide`；不经 shell。仓库本地的 fsmonitor hook 被禁用（`-c core.fsmonitor=false`），`GIT_OPTIONAL_LOCKS=0` 阻止 `git status` 刷新/写入索引；继承来的 `GIT_*` 变量会被清除，因此 `git -C <root>` 无法被重定向到另一个仓库。
 
@@ -146,7 +166,7 @@ README 的 hero 已换成**真实工具结果截图** `docs/assets/dsh-repro-aud
 
 *动图是基准适配器的真实 stdout —— 每组 recipe 用全新的 `mkdtemp`，git 夹具相互隔离，漂移在清单记录之后施加，不联网（2026-11-21 复跑）。*
 
-**52 个测试**：依赖归档与索引（锁文件解析、安装命令识别、归档建索引、查询与会话提示）、离线包仓库（按 integrity 提取 npm tarball 与 Python wheel、npm 缓存与 wheelhouse 布局、安装说明、校验失败与缺 integrity 跳过）、扫描（lockfile/数据/图表/seed/命令/运行时、跳过 `node_modules`、符号链接跳过但报告、项目配置不计为数据、小写 `.r` 脚本、文件数上限、排除自身存储（包括通过符号链接/短路径访问的工作区）、不执行 fsmonitor hook、忽略继承的 `GIT_*`）、清单级别（干净 → reproducible、无 seed → partial、无 git → not_reproducible、有未提交改动 → partial、空项目的缺口集合）、漂移（数据变化 + 图表缺失、干净重查）、运行时（合法 REP 记录、内联清单、带项目路径的已保存清单、拒绝格式错误的已保存清单并报 `INVALID_MANIFEST`、拒绝符号链接清单逃逸、路径逃逸）、tools（schema、manifest→check→card 端到端、失败分支、格式错误的 card 输入）、包契约。
+**52 个测试**：依赖归档与索引（锁文件解析、安装命令识别、归档建索引、查询与会话提示、离线安装说明中文标题的 UTF-8 断言）、会话日志回溯（zstd 日志解析、安装命令识别、绝对路径工作目录归档）、离线包仓库（按 integrity 提取 npm tarball 与 Python wheel、npm 缓存与 wheelhouse 布局、安装说明、校验失败与缺 integrity 跳过）、扫描（lockfile/数据/图表/seed/命令/运行时、跳过 `node_modules`、符号链接跳过但报告、项目配置不计为数据、小写 `.r` 脚本、文件数上限、排除自身存储（包括通过符号链接/短路径访问的工作区）、不执行 fsmonitor hook、忽略继承的 `GIT_*`）、清单级别（干净 → reproducible、无 seed → partial、无 git → not_reproducible、有未提交改动 → partial、空项目的缺口集合）、漂移（数据变化 + 图表缺失、干净重查）、运行时（合法 REP 记录、内联清单、带项目路径的已保存清单、拒绝格式错误的已保存清单并报 `INVALID_MANIFEST`、拒绝符号链接清单逃逸、路径逃逸）、tools（schema、manifest→check→card 端到端、失败分支、格式错误的 card 输入）、包契约。
 
 ### 合成可复现性基准
 
@@ -196,6 +216,7 @@ pnpm run bench:repro        # 读取 ../dsh-research-bench/data/repro（可用 B
 - 不识别 `.gitignore`：已被忽略但实际存在的文件，只要属于数据/图表/相应扩展名，仍会被哈希。
 - 可复现性基准是合成的、规模很小（10 组 recipe）：它衡量扫描器层面的缺口与漂移规则，不代表真实项目的可复现性。1.0 分是回归基线，不是真实仓库准确率的无偏估计。
 - 基准依赖 `git`；没有 `git` 的机器上 `bench:repro` 以退出码 2 结束且不写结果。
+- 离线包仓库只覆盖 lockfile 中带 `integrity` 校验值的包；没有该字段的包会被跳过并报告。
 
 ## 许可
 
