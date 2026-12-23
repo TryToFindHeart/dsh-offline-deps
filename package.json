@@ -1,15 +1,15 @@
 {
   "name": "dsh-repro-audit",
   "version": "0.1.19",
-  "description": "Reproducibility evidence for DeepSeek Harness: bounded read-only scan records git state, lockfiles, env pins, data hashes, figures, notebooks, seeds and commands; scores reproducibility level, detects manifest drift, and renders Markdown/SARIF report cards.",
+  "description": "Dependency archive and offline index for DeepSeek Harness: automatically archives AI-downloaded lockfiles, backfills from session logs, builds real offline package vaults, and provides a browsable settings page and session prompt.",
   "author": "PerryLink contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/PerryLink/dsh-repro-audit.git"
+    "url": "git+https://github.com/TryToFindHeart/dsh-repro-audit.git"
   },
-  "homepage": "https://github.com/PerryLink/dsh-repro-audit#readme",
+  "homepage": "https://github.com/TryToFindHeart/dsh-repro-audit#readme",
   "bugs": {
-    "url": "https://github.com/PerryLink/dsh-repro-audit/issues"
+    "url": "https://github.com/TryToFindHeart/dsh-repro-audit/issues"
   },
   "private": false,
   "type": "module",
@@ -54,12 +54,13 @@
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
-    "research",
-    "reproducibility",
-    "audit",
-    "artifact",
-    "seed",
-    "rep-v1"
+    "dependency",
+    "dependencies",
+    "offline",
+    "archive",
+    "lockfile",
+    "vault",
+    "index"
   ],
   "engines": {
     "node": ">=24.9.0 <25",

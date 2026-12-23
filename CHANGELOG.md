@@ -18,6 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The settings-page Project column resolves `session:<id>` tags against DSH's live session project cache (with the session-flow index and compressed session logs as fallbacks) and renders `<session title> <short code>`; long labels scroll horizontally and a left click copies the full title plus session id.
 - Long Project labels now auto-scroll smoothly without a scrollbar (pause on hover); click still copies the full title and session id.
 - Simplified Chinese is now the default external README (`README.md`), with the English version at `README.en.md`; package files and packaging checks were updated accordingly.
+- Rebuilt `README.md` and `README.en.md` from scratch around the plugin's actual purpose — dependency archiving, offline indexing, session-log backfill, offline package vaults and the settings page — removing the obsolete reproducibility-audit narrative; aligned package description, keywords and repository URLs.
 
 ### Fixed
 
