@@ -16,6 +16,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { DependencyArchiveRuntime, type ArchiveSummary, type DependencyEntry } from './archive.ts'
+import { nodeTooOldWarning, type RuntimeWarning } from './zstd.ts'
 import { resolveConfig, type Config, type ResolvedConfig } from './config.ts'
 import { backfillSessionInstalls } from './session-archive.ts'
 import { decorateEntries, loadSessionTitles, type DisplayEntry } from './session-titles.ts'
@@ -44,6 +45,8 @@ export interface HostState {
   readonly entries: readonly DisplayEntry[]
   /** Session-id → title map used to render project labels. */
   readonly sessionTitles?: Readonly<Record<string, string>>
+  /** Explicit capability warnings such as an outdated Node runtime. */
+  readonly runtimeWarnings?: readonly RuntimeWarning[]
 }
 
 /** Options for {@link filterEntries}. */
@@ -215,6 +218,12 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
     update?: (ns: string, patch: object, expectedRevision?: number) => Promise<void>
   } | undefined
 
+  const runtimeWarning = (): RuntimeWarning | undefined => nodeTooOldWarning()
+  const runtimeWarnings: readonly RuntimeWarning[] = (() => {
+    const warning = runtimeWarning()
+    return warning === undefined ? [] : [warning]
+  })()
+
   const stateHandler = async (): Promise<Response> => {
       const resolved = resolveConfig(options.config)
       const summary = await dependencyArchive.summary()
@@ -231,6 +240,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
         summary,
         entries: decorateEntries(query.entries, titles),
         sessionTitles: Object.fromEntries(titles),
+        runtimeWarnings,
       }
       return json(state)
     }
@@ -292,7 +302,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
         ? await backfillSessionInstalls(dependencyArchive)
         : undefined
       options.onChanged?.()
-      return json({ ok: true, result, ...(backfill === undefined ? {} : { backfill }) })
+      return json({ ok: true, result, ...(backfill === undefined ? {} : { backfill }), runtimeWarnings })
     }
 
   const backfillHandler = async (request: Request): Promise<Response> => {
@@ -303,7 +313,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
       }
       const result = await backfillSessionInstalls(dependencyArchive, scanOptions)
       options.onChanged?.()
-      return json({ ok: true, result })
+      return json({ ok: true, result, runtimeWarnings })
     }
 
   const routes: readonly Route[] = [

@@ -19,7 +19,7 @@ import type { ArchivedLockfile, DependencyArchiveRuntime } from './archive.ts'
 import { detectInstaller } from './dep-capture.ts'
 import type { DependencyEcosystem } from './deps-lockfile.ts'
 import { scanProject } from './scan.ts'
-import { hasZstdSupport, zstdDecompressOrUndefined } from './zstd.ts'
+import { hasZstdSupport, nodeTooOldWarning, zstdDecompressOrUndefined } from './zstd.ts'
 
 /** 一次从会话日志中回溯出的安装行为。 */
 export interface SessionInstall {
@@ -172,7 +172,7 @@ async function scanSessionFile(
     const buffer = await readFile(file)
     const plain = zstdDecompressOrUndefined(buffer)
     if (plain === undefined) {
-      return { installs: [], error: 'zstd decompression requires Node >=22.15; session log skipped' }
+      return { installs: [], error: nodeTooOldWarning()?.message ?? 'zstd decompression unavailable; session log skipped' }
     }
     if (plain.byteLength > options.maxDecompressedBytes) return { installs: [], error: `decompressed session log too large: ${file}` }
     const installs: SessionInstall[] = []
@@ -221,7 +221,7 @@ export async function scanSessionInstalls(options: SessionScanOptions = {}): Pro
     return {
       installs: [],
       scannedSessions: 0,
-      errors: ['zstd decompression requires Node >=22.15; session log backfill unavailable on this runtime'],
+      errors: [nodeTooOldWarning()?.message ?? 'zstd decompression unavailable; session log backfill unavailable on this runtime'],
     }
   }
   const root = options.sessionsRoot ?? defaultSessionsRoot()

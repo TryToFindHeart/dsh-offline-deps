@@ -77,6 +77,8 @@ window.__ModuleLoader__.load({
         limits: 'Scan limits',
         copied: 'Copied:',
         copyFail: 'Copy failed:',
+        warningsTitle: 'Runtime compatibility notice',
+        nodeTooOld: 'Node version too old ({current}): session-log backfill requires Node {required}. Please upgrade Node; live install archiving continues to work.',
       },
       zh: {
         title: '依赖归档与离线索引',
@@ -125,6 +127,8 @@ window.__ModuleLoader__.load({
         limits: '扫描限制',
         copied: '已复制：',
         copyFail: '复制失败：',
+        warningsTitle: '运行环境兼容提示',
+        nodeTooOld: '当前 Node 版本过旧（{current}），历史会话回溯不可用；请升级到 Node {required} 及以上。联网安装依赖时的实时归档不受影响。',
       },
     }
 
@@ -287,6 +291,7 @@ window.__ModuleLoader__.load({
       btn: { padding: '7px 14px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2, #3a3a3a)', background: 'var(--dsw-alias-button-primary-fill, #4176e6)', color: '#fff', fontSize: 13, cursor: 'pointer' },
       btnGhost: { padding: '7px 14px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2, #3a3a3a)', background: 'transparent', color: 'inherit', fontSize: 13, cursor: 'pointer' },
       status: { fontSize: 12, opacity: 0.85 },
+      warning: { border: '1px solid #e0a030', borderRadius: 8, padding: '10px 14px', background: 'rgba(224, 160, 48, 0.12)', color: 'var(--dsw-alias-text-warning, #f0c060)', fontSize: 12, lineHeight: 1.6 },
       table: { width: '100%', borderCollapse: 'collapse', fontSize: 12, marginTop: 8 },
       th: { textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--dsw-alias-border-l2, #3a3a3a)', opacity: 0.7, fontWeight: 600 },
       td: { padding: '6px 8px', borderBottom: '1px solid var(--dsw-alias-border-l3, #333)' },
@@ -353,6 +358,7 @@ window.__ModuleLoader__.load({
       const [form, setForm] = React.useState(() => fromConfig(null))
       const [state, setState] = React.useState(null)
       const [status, setStatus] = React.useState('')
+      const [runtimeWarnings, setRuntimeWarnings] = React.useState([])
       const [degraded, setDegraded] = React.useState('')
       const [search, setSearch] = React.useState('')
       const [visibleLimit, setVisibleLimit] = React.useState(PAGE_SIZE)
@@ -378,6 +384,7 @@ window.__ModuleLoader__.load({
         try {
           const s = await fetchState()
           setState(s)
+          setRuntimeWarnings(Array.isArray(s.runtimeWarnings) ? s.runtimeWarnings : [])
           setForm(fromConfig(s.config))
         } catch (error) {
           setStatus(t('loadFail') + (error && error.message ? ' — ' + error.message : ''))
@@ -400,6 +407,7 @@ window.__ModuleLoader__.load({
           try {
             const s = await fetchState()
             setState(s)
+            setRuntimeWarnings(Array.isArray(s.runtimeWarnings) ? s.runtimeWarnings : [])
             const filtered = filterEntriesLocal(s.entries, q)
             const available = dedupeEntriesLocal(s.entries).length
             const indexTotal = s.summary && typeof s.summary.uniqueTotal === 'number' ? s.summary.uniqueTotal : available
@@ -469,7 +477,10 @@ window.__ModuleLoader__.load({
           setStatus(t('archived') + (result && result.result && result.result.total !== undefined ? ' — ' + result.result.total : ''))
           if (result && result.backfill) {
             setStatus(t('archived') + ' + ' + t('backfilled') + ' — ' + result.backfill.archivedDirectories + ' lockfile(s)')
+            const errors = result.backfill.errors
+            if (Array.isArray(errors) && errors.length > 0) setStatus((prev) => prev + ' — ' + errors[0])
           }
+          if (result && Array.isArray(result.runtimeWarnings)) setRuntimeWarnings(result.runtimeWarnings)
           await load()
           await loadEntries(search.trim(), visibleLimit)
         } catch (error) {
@@ -486,6 +497,10 @@ window.__ModuleLoader__.load({
           const result = await postBackfill()
           const data = result && result.result
           setStatus(t('backfilled') + (data ? ' — ' + data.scannedSessions + ' session(s), ' + data.archivedDirectories + ' lockfile(s)' : ''))
+          if (data && Array.isArray(data.errors) && data.errors.length > 0) {
+            setStatus((prev) => prev + ' — ' + data.errors[0])
+          }
+          if (result && Array.isArray(result.runtimeWarnings)) setRuntimeWarnings(result.runtimeWarnings)
           await load()
           await loadEntries(search.trim(), visibleLimit)
         } catch (error) {
@@ -515,6 +530,13 @@ window.__ModuleLoader__.load({
           h('h2', { style: S.h2 }, t('title')),
           h('p', { style: S.sub }, t('subtitle')),
         ),
+        runtimeWarnings.length > 0
+          ? h('div', { style: S.warning },
+              h('strong', null, t('warningsTitle') + ' — '),
+              runtimeWarnings.map((w) => t('nodeTooOld')
+                .replace('{current}', String(w.currentNode || ''))
+                .replace('{required}', String(w.requiredNode || '>=22.15'))))
+          : null,
         h('div', { style: S.card },
           h('h3', { style: S.cardTitle }, t('storage')),
           h('div', { style: S.row },

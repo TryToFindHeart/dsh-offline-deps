@@ -18,6 +18,7 @@ import { Config, resolveConfig, type Config as ConfigShape } from './config.ts'
 import { captureInstall } from './dep-capture.ts'
 import { mountHostApi } from './host-api.ts'
 import { ReproAuditRuntime } from './runtime.ts'
+import { nodeTooOldWarning } from './zstd.ts'
 import { makeDepArchiveTool, makeDepIndexTool, makeDepBackfillTool, makeDepVaultTool } from './tools/dep-archive.ts'
 import { makeReproCardTool } from './tools/repro-card.ts'
 import { makeReproCheckTool } from './tools/repro-check.ts'
@@ -53,6 +54,8 @@ export { detectInstaller } from './dep-capture.ts'
 export type { CapturedInstall } from './dep-capture.ts'
 export { scanSessionInstalls, backfillSessionInstalls } from './session-archive.ts'
 export type { SessionInstall, SessionScanOptions, BackfillResult } from './session-archive.ts'
+export { nodeTooOldWarning } from './zstd.ts'
+export type { RuntimeWarning } from './zstd.ts'
 export { mountHostApi, API_PREFIX } from './host-api.ts'
 export type { HostApiOptions, HostState } from './host-api.ts'
 
@@ -64,6 +67,8 @@ export type { HostApiOptions, HostState } from './host-api.ts'
 export function apply(ctx: Context, config: ConfigShape): void {
   const resolved = resolveConfig(config)
   const logger = ctx.logger('repro-audit')
+  const nodeWarning = nodeTooOldWarning()
+  if (nodeWarning !== undefined) logger.warn(nodeWarning.message)
   if (!resolved.enabled) {
     logger.info('disabled: enabled is false — no tools are mounted')
     return

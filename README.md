@@ -49,7 +49,7 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 
 要求：Node `>=18.0.0`（仅 ESM），DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`；运行时依赖为 **零**，不再需要单独安装 `dsh-research-core`，仅通过 Cordis 挂载。
 
-**低版本兼容说明**：0.2.x 宿主下设置页路由自动改用 `webServer.register`、配置保存改用 `settings.update`，`tools/result` 实时捕捉与会话提示照常工作；Node 18 不提供 `zstd` 解压能力，因此「回溯会话下载」会明确提示不可用，但联网安装时的实时归档不受影响。升级到 Node 22.15+ 后即可恢复完整历史回溯。
+**低版本兼容说明**：0.2.x 宿主下设置页路由自动改用 `webServer.register`、配置保存改用 `settings.update`，`tools/result` 实时捕捉与会话提示照常工作；Node 18 不提供 `zstd` 解压能力，因此「回溯会话下载」不可用，但联网安装时的实时归档不受影响。此时插件会在启动日志输出警告，并在设置页顶部显示醒目的「Node 版本过旧」横幅（含当前版本与建议升级到 Node 22.15+），点击回溯按钮时也会展示具体原因。升级到 Node 22.15+ 后即可恢复完整历史回溯。
 
 ### 第一次归档
 

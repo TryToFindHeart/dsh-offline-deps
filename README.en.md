@@ -49,7 +49,7 @@ dsh --profile <name> --dump-config | grep dsh-repro-audit
 
 Requires Node `>=18.0.0` (ESM only) and DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`. Zero runtime dependencies; `dsh-research-core` is no longer needed, and the plugin mounts through Cordis.
 
-**Older-host compatibility**: on DSH 0.2.x the settings-page routes fall back to `webServer.register` and config writes to `settings.update`, while `tools/result` live capture and session announcements work unchanged. Node 18 lacks built-in `zstd` decompression, so session-log backfill reports that it is unavailable; live archiving after online installs is unaffected. Upgrade to Node 22.15+ to restore full historical backfill.
+**Older-host compatibility**: on DSH 0.2.x the settings-page routes fall back to `webServer.register` and config writes to `settings.update`, while `tools/result` live capture and session announcements work unchanged. Node 18 lacks built-in `zstd` decompression, so session-log backfill is unavailable; live archiving after online installs is unaffected. In that case a warning is logged at startup and a prominent "Node version too old" banner (with the current version and the 22.15+ upgrade hint) appears at the top of the settings page; clicking backfill also shows the concrete reason. Upgrade to Node 22.15+ to restore full historical backfill.
 
 ### First archive
 
