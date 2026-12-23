@@ -13,9 +13,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `dep_vault` materializes real, offline-installable package files for an archived lockfile: verifies npm tarballs and Python wheels against `integrity` hashes, builds a standard npm `cacache` and Python wheelhouse, and writes `OFFLINE-INSTALL.md` with a one-command offline reinstall. Enabled by default via `offlineVault` / `offlineVaultMaxPackages` (default 2000); packages without `integrity` or failing verification are skipped and reported.
 - A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/repro-audit/*` back the page (state/entries/config/archive/backfill); settings are persisted through `configEditor.edit`.
 - The settings-page dependency table shows 10 rows at a time with a "Load more" button and fuzzy search across name, version, ecosystem, source and project, backed by `POST /api/repro-audit/entries`.
-- The session system-prompt section now renders the dependency index as a Markdown table (name / version / ecosystem / source / project).
+- The session system-prompt section now renders the dependency index as a Markdown table (name / version / ecosystem / source).
 - The index is deduplicated by ecosystem + package name + version for display and session prompts: `summary.uniqueTotal` and `query.total` report unique dependencies while `summary.total` and `query.rawTotal` retain the raw index row count. The settings page shows both the unique total and the raw row count, plus the shown/available count for the current list.
 - The settings-page Project column resolves `session:<id>` tags against DSH's live session project cache (with the session-flow index and compressed session logs as fallbacks) and renders `<session title> <short code>`; long labels scroll horizontally and a left click copies the full title plus session id.
+- Long Project labels now auto-scroll smoothly without a scrollbar (pause on hover); click still copies the full title and session id.
+- Simplified Chinese is now the default external README (`README.md`), with the English version at `README.en.md`; package files and packaging checks were updated accordingly.
 
 ### Fixed
 

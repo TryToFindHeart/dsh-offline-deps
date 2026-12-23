@@ -9,7 +9,7 @@ const fail = message => {
   console.error(`verify-package: ${message}`)
   process.exit(1)
 }
-for (const file of ['lib/index.js', 'lib/index.d.ts', 'cordis.patch.yml', 'README.md', 'README-zh.md', 'CHANGELOG.md', 'LICENSE']) {
+for (const file of ['lib/index.js', 'lib/index.d.ts', 'cordis.patch.yml', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE']) {
   if (!existsSync(path.join(root, file))) fail(`missing ${file} (run pnpm run build)`)
 }
 for (const entry of ['lib', 'cordis.patch.yml']) {
