@@ -4,7 +4,7 @@
  * 把项目中的 lockfile 及其中声明的依赖统一复制到 archiveRoot，并写入 JSONL 索引；
  * 索引记录包名、版本、生态与来源，供离线环境查询复用，避免重复联网下载或手写依赖清单。
  * 本模块只读项目、只写归档目录，不执行任何项目代码。
- * @module dsh-repro-audit/archive
+ * @module dsh-offline-deps/archive
  */
 
 import { createHash } from 'node:crypto'
@@ -303,7 +303,7 @@ export class DependencyArchiveRuntime {
     const manifest: ArchiveManifest = {
       schemaVersion: 1,
       generatedAt,
-      generator: { name: 'dsh-repro-audit/dependency-archive', version: VERSION },
+      generator: { name: 'dsh-offline-deps/dependency-archive', version: VERSION },
       archiveRoot: this.config.archiveRoot,
       lockfiles,
       totalEntries,

@@ -1,6 +1,6 @@
 /**
  * Markdown and SARIF rendering for reproducibility manifests and drift reports.
- * @module dsh-repro-audit/report
+ * @module dsh-offline-deps/report
  */
 
 import type { DriftReport, ManifestArtifact, ReproGap, ReproManifest } from './manifest.ts'
@@ -73,7 +73,7 @@ export function renderReproSarif(manifest: ReproManifest, drift: DriftReport | u
   const results: Array<Record<string, unknown>> = []
   for (const gap of manifest.gaps.filter(item => item.severity !== 'info')) {
     results.push({
-      ruleId: `repro-audit/${gap.code}`,
+      ruleId: `offline-deps/${gap.code}`,
       level: gap.severity === 'error' ? 'error' : 'warning',
       message: { text: `${gap.detail} — ${gap.suggestion}` },
       properties: { code: gap.code, severity: gap.severity },
@@ -81,7 +81,7 @@ export function renderReproSarif(manifest: ReproManifest, drift: DriftReport | u
   }
   for (const finding of drift?.findings ?? []) {
     results.push({
-      ruleId: `repro-audit/drift-${finding.status}`,
+      ruleId: `offline-deps/drift-${finding.status}`,
       level: finding.status === 'changed' || finding.status === 'missing' ? 'error' : 'warning',
       message: { text: finding.detail },
       properties: { kind: finding.kind, path: finding.path ?? null, expected: finding.expected ?? null, actual: finding.actual ?? null },
@@ -90,7 +90,7 @@ export function renderReproSarif(manifest: ReproManifest, drift: DriftReport | u
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
-    runs: [{ tool: { driver: { name: 'dsh-repro-audit', version } }, results }],
+    runs: [{ tool: { driver: { name: 'dsh-offline-deps', version } }, results }],
   }
 }
 

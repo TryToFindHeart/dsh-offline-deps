@@ -1,5 +1,5 @@
 /**
- * `dsh-repro-audit` — reproducibility evidence for a project.
+ * `dsh-offline-deps` — reproducibility evidence for a project.
  *
  * Six tools: repro_manifest, repro_check, repro_card, dep_archive, dep_index, dep_backfill.
  * Seven tools: plus dep_vault for real offline-installable package files.
@@ -8,7 +8,7 @@
  * Read-only on project code; the only subprocesses are `git rev-parse`/`git status`.
  *
  * Function plugin — no default export.
- * @module dsh-repro-audit
+ * @module dsh-offline-deps
  */
 
 import path from 'node:path'
@@ -17,7 +17,7 @@ import { DependencyArchiveRuntime, renderDependencyPrompt } from './archive.ts'
 import { Config, resolveConfig, type Config as ConfigShape } from './config.ts'
 import { captureInstall } from './dep-capture.ts'
 import { mountHostApi } from './host-api.ts'
-import { ReproAuditRuntime } from './runtime.ts'
+import { OfflineDepsRuntime } from './runtime.ts'
 import { nodeTooOldWarning } from './zstd.ts'
 import { makeDepArchiveTool, makeDepIndexTool, makeDepBackfillTool, makeDepVaultTool } from './tools/dep-archive.ts'
 import { makeReproCardTool } from './tools/repro-card.ts'
@@ -25,7 +25,7 @@ import { makeReproCheckTool } from './tools/repro-check.ts'
 import { makeReproManifestTool } from './tools/repro-manifest.ts'
 
 /** Cordis plugin name. */
-export const name = 'repro-audit'
+export const name = 'offline-deps'
 
 /** The tool registry is a hard requirement. */
 export const inject = ['tools']
@@ -38,8 +38,8 @@ export { scanProject, isInside } from './scan.ts'
 export type { ScanOptions, ScanResult, ScannedCommand, ScannedFile, ScannedSeed } from './scan.ts'
 export { buildManifest, compareManifest, gapsOf, levelOf } from './manifest.ts'
 export type { DriftFinding, DriftReport, GitEvidence, ManifestArtifact, ReproGap, ReproLevel, ReproManifest } from './manifest.ts'
-export { ReproAuditRuntime, ReproError, gitEvidence } from './runtime.ts'
-export type { ManifestResult, ReproAuditRuntimeOptions, ReproErrorCode } from './runtime.ts'
+export { OfflineDepsRuntime, ReproError, gitEvidence } from './runtime.ts'
+export type { ManifestResult, OfflineDepsRuntimeOptions, ReproErrorCode } from './runtime.ts'
 export { renderDriftMarkdown, renderManifestMarkdown, renderReproSarif } from './report.ts'
 export { makeReproManifestTool } from './tools/repro-manifest.ts'
 export { makeReproCheckTool } from './tools/repro-check.ts'
@@ -66,14 +66,14 @@ export type { HostApiOptions, HostState } from './host-api.ts'
  */
 export function apply(ctx: Context, config: ConfigShape): void {
   const resolved = resolveConfig(config)
-  const logger = ctx.logger('repro-audit')
+  const logger = ctx.logger('offline-deps')
   const nodeWarning = nodeTooOldWarning()
   if (nodeWarning !== undefined) logger.warn(nodeWarning.message)
   if (!resolved.enabled) {
     logger.info('disabled: enabled is false — no tools are mounted')
     return
   }
-  const runtime = new ReproAuditRuntime({ config: resolved })
+  const runtime = new OfflineDepsRuntime({ config: resolved })
   const dependencyArchive = new DependencyArchiveRuntime({ config: resolved })
 
   // `section.text` is synchronous; keep a refreshed snapshot of the index summary.
@@ -91,13 +91,13 @@ export function apply(ctx: Context, config: ConfigShape): void {
   // Host routes back the settings-page UI (state / config / archive).
   mountHostApi(ctx, { config, dependencyArchive, onChanged: refreshPrompt })
 
-  ctx.effect(() => ctx.tools.register(makeReproManifestTool(runtime)), 'repro-audit: repro_manifest tool')
-  ctx.effect(() => ctx.tools.register(makeReproCheckTool(runtime)), 'repro-audit: repro_check tool')
-  ctx.effect(() => ctx.tools.register(makeReproCardTool()), 'repro-audit: repro_card tool')
-  ctx.effect(() => ctx.tools.register(makeDepArchiveTool(dependencyArchive)), 'repro-audit: dep_archive tool')
-  ctx.effect(() => ctx.tools.register(makeDepIndexTool(dependencyArchive)), 'repro-audit: dep_index tool')
-  ctx.effect(() => ctx.tools.register(makeDepBackfillTool(dependencyArchive)), 'repro-audit: dep_backfill tool')
-  ctx.effect(() => ctx.tools.register(makeDepVaultTool(dependencyArchive)), 'repro-audit: dep_vault tool')
+  ctx.effect(() => ctx.tools.register(makeReproManifestTool(runtime)), 'offline-deps: repro_manifest tool')
+  ctx.effect(() => ctx.tools.register(makeReproCheckTool(runtime)), 'offline-deps: repro_check tool')
+  ctx.effect(() => ctx.tools.register(makeReproCardTool()), 'offline-deps: repro_card tool')
+  ctx.effect(() => ctx.tools.register(makeDepArchiveTool(dependencyArchive)), 'offline-deps: dep_archive tool')
+  ctx.effect(() => ctx.tools.register(makeDepIndexTool(dependencyArchive)), 'offline-deps: dep_index tool')
+  ctx.effect(() => ctx.tools.register(makeDepBackfillTool(dependencyArchive)), 'offline-deps: dep_backfill tool')
+  ctx.effect(() => ctx.tools.register(makeDepVaultTool(dependencyArchive)), 'offline-deps: dep_vault tool')
 
   // Advertise the dependency index in the session when one has been built.
   if (resolved.autoArchivePrompt) {
@@ -106,7 +106,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
         name: resolved.sessionPromptName,
         order: 0,
         text: () => promptText,
-      }), 'repro-audit: dependency index prompt')
+      }), 'offline-deps: dependency index prompt')
     })
   }
 
@@ -126,6 +126,6 @@ export function apply(ctx: Context, config: ConfigShape): void {
         .catch((error: unknown) => {
           logger.warn(`auto-archive failed: ${error instanceof Error ? error.message : String(error)}`)
         })
-    }), 'repro-audit: dependency auto archive')
+    }), 'offline-deps: dependency auto archive')
   }
 }

@@ -6,7 +6,7 @@
  * npm 标准 cacache，使离线环境下可以直接执行 `npm ci --offline --cache` 或
  * `pip install --no-index --find-links` 装出可编译使用的依赖。
  * 仅下载并校验包文件，不执行任何项目代码。
- * @module dsh-repro-audit/offline-vault
+ * @module dsh-offline-deps/offline-vault
  */
 
 import { spawn } from 'node:child_process'

@@ -2,11 +2,11 @@
   "dataset": "repro",
   "datasetVersion": "0.1.0",
   "plugin": {
-    "name": "dsh-repro-audit",
+    "name": "dsh-offline-deps",
     "version": "0.1.3"
   },
   "command": "pnpm run bench:repro",
-  "call": "ReproAuditRuntime.manifest({ path: \"project\" }) then ReproAuditRuntime.check({ manifest, path: \"project\" })",
+  "call": "OfflineDepsRuntime.manifest({ path: \"project\" }) then OfflineDepsRuntime.check({ manifest, path: \"project\" })",
   "fixture": {
     "gitUser": "fixture@example.invalid",
     "workspace": "one fresh mkdtemp per case; project in <temp>/project and records in <temp>/store",

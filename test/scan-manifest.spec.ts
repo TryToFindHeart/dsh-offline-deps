@@ -39,7 +39,7 @@ async function makeProject(): Promise<void> {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), 'repro-audit-'))
+  root = await mkdtemp(path.join(tmpdir(), 'offline-deps-'))
   await makeProject()
 })
 

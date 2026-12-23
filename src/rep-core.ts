@@ -4,7 +4,7 @@
  * The DSH 0.2.x host does not ship `dsh-research-core`, so keeping these
  * helpers here preserves zero runtime dependencies and lets the plugin load
  * on older hosts without a missing peer.
- * @module dsh-repro-audit/rep-core
+ * @module dsh-offline-deps/rep-core
  */
 
 import { createHash } from 'node:crypto'

@@ -1,6 +1,6 @@
 /**
  * Package version, single-sourced (pinned to package.json by the test suite).
- * @module dsh-repro-audit/version
+ * @module dsh-offline-deps/version
  */
 
 /** The package version. */

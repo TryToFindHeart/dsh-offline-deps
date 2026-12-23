@@ -1,10 +1,10 @@
 /**
  * `repro_manifest` — scan a project and record its reproducibility artifacts.
- * @module dsh-repro-audit/tools/repro-manifest
+ * @module dsh-offline-deps/tools/repro-manifest
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { ReproError, type ReproAuditRuntime } from '../runtime.ts'
+import { ReproError, type OfflineDepsRuntime } from '../runtime.ts'
 import { ERROR_SCHEMA } from './shared.ts'
 
 const OUTPUT_SCHEMA = {
@@ -23,11 +23,11 @@ const OUTPUT_SCHEMA = {
  * @param runtime - the runtime.
  * @returns the tool definition.
  */
-export function makeReproManifestTool(runtime: ReproAuditRuntime) {
+export function makeReproManifestTool(runtime: OfflineDepsRuntime) {
   return defineTool({
     name: 'repro_manifest',
     description: [
-      'Scan a project and record what makes it reproducible (dsh-repro-audit).',
+      'Scan a project and record what makes it reproducible (dsh-offline-deps).',
       '',
       'Read-only and bounded: records the git commit and dirty state, dependency lockfiles, environment pins, input-data hashes, figure hashes, notebooks, explicit random seeds and runnable commands, then derives gaps and a level (`reproducible` / `partial` / `not_reproducible`). Project code is never executed; only `git rev-parse`/`status` subprocesses run.',
       '',

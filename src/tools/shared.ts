@@ -1,6 +1,6 @@
 /**
  * Shared tool schema fragments.
- * @module dsh-repro-audit/tools/shared
+ * @module dsh-offline-deps/tools/shared
  */
 
 /** The failure branch. */

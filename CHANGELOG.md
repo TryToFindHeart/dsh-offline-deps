@@ -6,13 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed the plugin from `dsh-repro-audit` to `dsh-offline-deps` (package name, Cordis plugin id, `/api/offline-deps/*` routes, settings locale and tool descriptions). The default archive root stays `.repro-audit` for compatibility with existing archives.
+
 ### Added
 
 - Configurable dependency archiving: `dep_archive` copies project lockfiles into a unified archive root, parses package names/versions and rebuilds `index.jsonl`; `dep_index` looks them up offline. Successful dependency-install commands are auto-archived via the `tools/result` event, and a system-prompt section advertises the index when it exists. Configurable via `archiveRoot`, `autoArchive`, `autoArchivePrompt` and `sessionPromptName`.
 - `dep_backfill` replays install commands from retained DSH session logs (`$DSH_HOME/sessions/**/session.v*.jsonl.zstd`), locates their working directories, and copies lockfiles found there into the archive — recovering dependencies installed in another directory or session after the fact.
 - `dep_vault` materializes real, offline-installable package files for an archived lockfile: verifies npm tarballs and Python wheels against `integrity` hashes, builds a standard npm `cacache` and Python wheelhouse, and writes `OFFLINE-INSTALL.md` with a one-command offline reinstall. Enabled by default via `offlineVault` / `offlineVaultMaxPackages` (default 2000); packages without `integrity` or failing verification are skipped and reported.
-- A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/repro-audit/*` back the page (state/entries/config/archive/backfill); settings are persisted through `configEditor.edit`.
-- The settings-page dependency table shows 10 rows at a time with a "Load more" button and fuzzy search across name, version, ecosystem, source and project, backed by `POST /api/repro-audit/entries`.
+- A dedicated **Dependency Archive** settings page (web client plugin) with live configuration forms, manual archive triggers and a browsable dependency-index table. Host routes under `/api/offline-deps/*` back the page (state/entries/config/archive/backfill); settings are persisted through `configEditor.edit`.
+- The settings-page dependency table shows 10 rows at a time with a "Load more" button and fuzzy search across name, version, ecosystem, source and project, backed by `POST /api/offline-deps/entries`.
 - The session system-prompt section now renders the dependency index as a Markdown table (name / version / ecosystem / source).
 - The index is deduplicated by ecosystem + package name + version for display and session prompts: `summary.uniqueTotal` and `query.total` report unique dependencies while `summary.total` and `query.rawTotal` retain the raw index row count. The settings page shows both the unique total and the raw row count, plus the shown/available count for the current list.
 - The settings-page Project column resolves `session:<id>` tags against DSH's live session project cache (with the session-flow index and compressed session logs as fallbacks) and renders `<session title> <short code>`; long labels scroll horizontally and a left click copies the full title plus session id.

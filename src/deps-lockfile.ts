@@ -4,7 +4,7 @@
  * 从项目中的 lockfile 提取「包名 + 版本」，用于建立可离线复用的依赖索引。
  * 本模块只读、有界、不执行任何项目代码；无法解析的锁文件仍会被归档，
  * 只是依赖条目数为 0。锁文件清单与 scan.ts 的 LOCKFILES 共用。
- * @module dsh-repro-audit/deps-lockfile
+ * @module dsh-offline-deps/deps-lockfile
  */
 
 import { LOCKFILES } from './scan.ts'

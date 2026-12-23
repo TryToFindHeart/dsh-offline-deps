@@ -1,6 +1,6 @@
 /**
  * `repro_card` — human report card + SARIF for a manifest and optional drift.
- * @module dsh-repro-audit/tools/repro-card
+ * @module dsh-offline-deps/tools/repro-card
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -28,7 +28,7 @@ export function makeReproCardTool() {
   return defineTool({
     name: 'repro_card',
     description: [
-      'Render a reproducibility report card (Markdown + SARIF 2.1.0) from a manifest and, optionally, a drift report (dsh-repro-audit).',
+      'Render a reproducibility report card (Markdown + SARIF 2.1.0) from a manifest and, optionally, a drift report (dsh-offline-deps).',
       '',
       'The card lists the gaps with severity and a concrete suggestion, every artifact with its hash, and the git/runtime evidence. It states explicitly that a manifest proves bytes existed, not that the analysis is correct.',
     ].join('\n'),

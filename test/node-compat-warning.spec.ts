@@ -70,7 +70,7 @@ describe('Node version compatibility warning', () => {
     onService!('connection')
 
     const stateResponse = await routes.find(r => r.path === `${hostApi.API_PREFIX}/state`)!.fetch(
-      new Request('http://localhost/api/repro-audit/state'),
+      new Request('http://localhost/api/offline-deps/state'),
     )
     const state = await stateResponse.json() as { ok?: boolean; error?: string; runtimeWarnings?: Array<{ code: string; currentNode: string; requiredNode: string }> }
     expect(state.ok, state.error).toBe(true)
@@ -80,7 +80,7 @@ describe('Node version compatibility warning', () => {
     expect(state.runtimeWarnings![0]?.requiredNode).toBe('>=22.15')
 
     const backfill = await (await routes.find(r => r.path === `${hostApi.API_PREFIX}/backfill`)!.fetch(
-      new Request('http://localhost/api/repro-audit/backfill', { method: 'POST', body: '{}' }),
+      new Request('http://localhost/api/offline-deps/backfill', { method: 'POST', body: '{}' }),
     )).json() as { runtimeWarnings: Array<{ code: string }> }
     expect(backfill.runtimeWarnings).toHaveLength(1)
     expect(backfill.runtimeWarnings[0]?.code).toBe('NODE_ZSTD_UNSUPPORTED')

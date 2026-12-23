@@ -8,7 +8,7 @@
  * workspaceRoot 限制，正好补上"事后回放下载行为"这一缺口。
  *
  * 只读、有界：限制会话文件数量、单文件大小与递归深度，不执行任何命令。
- * @module dsh-repro-audit/session-archive
+ * @module dsh-offline-deps/session-archive
  */
 
 import { createHash } from 'node:crypto'

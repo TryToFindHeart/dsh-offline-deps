@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateReproAuditV2 } from '../src/v2-repro-contract.js';
 
-describe('dsh-repro-audit v2 REP contract audit', () => {
+describe('dsh-offline-deps v2 REP contract audit', () => {
   it('identifies missing reproducibility prerequisites deterministically', () => {
     const res = evaluateReproAuditV2({
       hasLockfile: true,

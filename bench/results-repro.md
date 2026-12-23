@@ -1,8 +1,8 @@
-# dsh-repro-audit benchmark: repro
+# dsh-offline-deps benchmark: repro
 
 - Dataset: `repro` v0.1.0 (10 synthetic recipe cases)
-- Plugin: `dsh-repro-audit` v0.1.3
-- Call: `ReproAuditRuntime.manifest({ path: "project" })` then `ReproAuditRuntime.check({ manifest, path: "project" })`
+- Plugin: `dsh-offline-deps` v0.1.3
+- Call: `OfflineDepsRuntime.manifest({ path: "project" })` then `OfflineDepsRuntime.check({ manifest, path: "project" })`
 - Command: `pnpm run bench:repro`
 - Fixtures: one fresh `mkdtemp` per case; git identity `fixture@example.invalid`; drift applied after the manifest
 - Cases passed: **10/10 (100.00%)**

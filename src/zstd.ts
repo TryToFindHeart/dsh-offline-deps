@@ -5,7 +5,7 @@
  * Older Node releases still run the plugin: live install capture uses the
  * `tools/result` event and needs no zstd, while session-log backfill degrades
  * gracefully when the runtime lacks native Zstandard support.
- * @module dsh-repro-audit/zstd
+ * @module dsh-offline-deps/zstd
  */
 
 import * as zlib from 'node:zlib'

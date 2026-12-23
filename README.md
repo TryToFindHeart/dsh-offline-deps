@@ -1,6 +1,6 @@
-# 依赖归档与离线索引
+# dsh-offline-deps — 依赖归档与离线索引
 
-> 插件包名仍为 `dsh-repro-audit`，当前版本的实际定位是 **DeepSeek Harness 的依赖归档与离线索引插件**。
+> `dsh-offline-deps`（原 `dsh-repro-audit`）是 **DeepSeek Harness 的依赖归档与离线索引插件**。默认归档目录沿用历史名称 `.repro-audit`，以保证已有归档与索引不因改名失效。
 
 [English](README.en.md) · 中文为默认展示文档（GitHub 仓库首页与 npm 包页）
 
@@ -43,8 +43,8 @@ AI 成功执行依赖安装命令后，插件从 `tools/result` 事件识别命�
 ### 安装
 
 ```sh
-dsh plugin --profile <name> add dsh-repro-audit
-dsh --profile <name> --dump-config | grep dsh-repro-audit
+dsh plugin --profile <name> add dsh-offline-deps
+dsh --profile <name> --dump-config | grep dsh-offline-deps
 ```
 
 要求：Node `>=18.0.0`（仅 ESM），DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`；运行时依赖为 **零**，不再需要单独安装 `dsh-research-core`，仅通过 Cordis 挂载。
@@ -83,7 +83,7 @@ pip install --no-index --find-links <vault-dir>/pip -r requirements.txt
 | 操作 | 保存设置、重新加载、立即归档、回溯会话下载、刷新、加载更多 |
 | 索引表格 | 名称 / 版本 / 生态 / 来源 / 项目；支持模糊搜索、去重计数（同时显示原始行数）、点击项目列复制 |
 
-设置页通过 `/api/repro-audit/*` 与宿主通信，配置改动在 0.3.x 经 `configEditor.edit`、在 0.2.x 经 `settings.update` 持久化后立即生效。若宿主仍加载旧版插件而缺少分页接口，页面会自动降级为客户端去重、过滤和分页，并提示重启 DSH 以启用全量搜索。
+设置页通过 `/api/offline-deps/*` 与宿主通信，配置改动在 0.3.x 经 `configEditor.edit`、在 0.2.x 经 `settings.update` 持久化后立即生效。若宿主仍加载旧版插件而缺少分页接口，页面会自动降级为客户端去重、过滤和分页，并提示重启 DSH 以启用全量搜索。
 
 ## 工具速查
 
@@ -146,11 +146,11 @@ dependencies/
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| `GET` | `/api/repro-audit/state` | 读取当前配置、索引摘要、依赖行与会话标题映射 |
-| `POST` | `/api/repro-audit/entries` | 模糊过滤与分页查询依赖行 |
-| `POST` | `/api/repro-audit/config` | 校验并持久化设置页可写字段 |
-| `POST` | `/api/repro-audit/archive` | 手动归档；`backfill: true` 时同时回溯会话日志 |
-| `POST` | `/api/repro-audit/backfill` | 仅执行会话日志回溯补档 |
+| `GET` | `/api/offline-deps/state` | 读取当前配置、索引摘要、依赖行与会话标题映射 |
+| `POST` | `/api/offline-deps/entries` | 模糊过滤与分页查询依赖行 |
+| `POST` | `/api/offline-deps/config` | 校验并持久化设置页可写字段 |
+| `POST` | `/api/offline-deps/archive` | 手动归档；`backfill: true` 时同时回溯会话日志 |
+| `POST` | `/api/offline-deps/backfill` | 仅执行会话日志回溯补档 |
 
 ## 配置参考
 

@@ -75,7 +75,7 @@ describe('mountHostApi entries route', () => {
     expect(routes.map(r => r.path)).toContain(`${API_PREFIX}/entries`)
 
     const route = routes.find(r => r.path === `${API_PREFIX}/entries`)!
-    const request = (body: unknown) => new Request('http://localhost/api/repro-audit/entries', {
+    const request = (body: unknown) => new Request('http://localhost/api/offline-deps/entries', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -150,7 +150,7 @@ describe('mountHostApi entries route', () => {
     const services: Record<string, unknown> = {
       connection: { fetch: { register: (route: (typeof routes)[number]) => { routes.push(route); return () => {} } } },
       settings: {
-        describe: () => [{ ns: 'plugins.repro-audit', revision: 7 }],
+        describe: () => [{ ns: 'plugins.offline-deps', revision: 7 }],
         update: async (ns: string, patch: object, revision: number) => {
           calls.push({ ns, patch, revision })
         },
@@ -164,12 +164,12 @@ describe('mountHostApi entries route', () => {
     const options = { config: {}, dependencyArchive: { query: async () => ({ ok: true, entries: [], total: 0, truncated: false }) } } as unknown as HostApiOptions
     mountHostApi(ctx as never, options)
     const route = routes.find(r => r.path === `${API_PREFIX}/config`)!
-    const response = await route.fetch(new Request('http://localhost/api/repro-audit/config', {
+    const response = await route.fetch(new Request('http://localhost/api/offline-deps/config', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ enabled: false }),
     }))
     expect(response.status).toBe(200)
-    expect(calls).toEqual([{ ns: 'plugins.repro-audit', patch: { enabled: false }, revision: 7 }])
+    expect(calls).toEqual([{ ns: 'plugins.offline-deps', patch: { enabled: false }, revision: 7 }])
   })
 })

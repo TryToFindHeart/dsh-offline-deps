@@ -1,26 +1,26 @@
 /**
- * DSH web-client for dsh-repro-audit.
+ * DSH web-client for dsh-offline-deps.
  *
  * Registers a dedicated "Dependency Archive" section in the Settings page.
  * The card reads live state and writes config through the Host HTTP routes
  * mounted in src/host-api.ts:
- *   GET  /api/repro-audit/state
- *   POST /api/repro-audit/entries
- *   POST /api/repro-audit/config
- *   POST /api/repro-audit/archive
- *   POST /api/repro-audit/backfill
+ *   GET  /api/offline-deps/state
+ *   POST /api/offline-deps/entries
+ *   POST /api/offline-deps/config
+ *   POST /api/offline-deps/archive
+ *   POST /api/offline-deps/backfill
  *
  * Kept deliberately dependency-free: only `react` is required, all text is
  * resolved from an inline dictionary keyed by document.documentElement.lang,
  * and styling is inline so no host CSS contract is assumed.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-repro-audit',
+  id: 'dsh-offline-deps',
   factory(require) {
     const React = require('react')
     const h = React.createElement
 
-    const API_BASE = '/api/repro-audit'
+    const API_BASE = '/api/offline-deps'
 
     /** Resolve an API path against the host's base URI (root-safe). */
     function api(path) {
@@ -335,14 +335,14 @@ window.__ModuleLoader__.load({
             display: 'inline-block',
             whiteSpace: 'nowrap',
             '--dsh-marquee-distance': overflow + 'px',
-            animation: 'dsh-repro-audit-marquee ' + Math.max(4, Math.min(30, overflow / 18)) + 's ease-in-out infinite alternate',
+            animation: 'dsh-offline-deps-marquee ' + Math.max(4, Math.min(30, overflow / 18)) + 's ease-in-out infinite alternate',
           }
         : { whiteSpace: 'nowrap' }
 
       return h('td', { style: S.td },
         h('div', {
           ref: boxRef,
-          className: 'dsh-repro-audit-project',
+          className: 'dsh-offline-deps-project',
           style: S.projectBox,
           title: full,
           onClick: () => { if (full) onCopy(full) },
@@ -369,12 +369,12 @@ window.__ModuleLoader__.load({
       /* Inject the marquee keyframes once and remove them on unmount. */
       React.useEffect(() => {
         if (typeof document === 'undefined') return undefined
-        const id = 'dsh-repro-audit-marquee-style'
+        const id = 'dsh-offline-deps-marquee-style'
         if (document.getElementById(id)) return undefined
         const style = document.createElement('style')
         style.id = id
-        style.textContent = '@keyframes dsh-repro-audit-marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(calc(-1 * var(--dsh-marquee-distance, 0px))); } }' +
-          '.dsh-repro-audit-project:hover [data-marquee] { animation-play-state: paused !important; }'
+        style.textContent = '@keyframes dsh-offline-deps-marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(calc(-1 * var(--dsh-marquee-distance, 0px))); } }' +
+          '.dsh-offline-deps-project:hover [data-marquee] { animation-play-state: paused !important; }'
         document.head.appendChild(style)
         return () => { style.remove() }
       }, [])
@@ -662,14 +662,14 @@ window.__ModuleLoader__.load({
         if (slots === undefined || slots === null || typeof slots.inject !== 'function') return
         slotCtx.effect(() => {
           const off = slots.inject('settings.section', () => slots.register(
-            { name: 'settings.section', id: 'dsh-repro-audit', order: 215, label: () => 'Dependency Archive', locale: 'dsh-repro-audit' },
+            { name: 'settings.section', id: 'dsh-offline-deps', order: 215, label: () => 'Dependency Archive', locale: 'dsh-offline-deps' },
             () => h(SettingsCard),
           ))
           return () => { try { if (typeof off === 'function') off() } catch (_) {} }
-        }, 'dsh-repro-audit: settings section')
+        }, 'dsh-offline-deps: settings section')
       })
     }
 
-    return { name: 'dsh-repro-audit', inject: [], apply }
+    return { name: 'dsh-offline-deps', inject: [], apply }
   },
 })

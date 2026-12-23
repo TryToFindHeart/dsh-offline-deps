@@ -6,7 +6,7 @@
  * Everything it records is either a hash, a version string, a command name or a
  * seed literal — never file contents.
  *
- * @module dsh-repro-audit/scan
+ * @module dsh-offline-deps/scan
  */
 
 import { createHash } from 'node:crypto'

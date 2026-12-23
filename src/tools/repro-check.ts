@@ -1,10 +1,10 @@
 /**
  * `repro_check` — compare a stored manifest with the current tree.
- * @module dsh-repro-audit/tools/repro-check
+ * @module dsh-offline-deps/tools/repro-check
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { ReproError, type ReproAuditRuntime } from '../runtime.ts'
+import { ReproError, type OfflineDepsRuntime } from '../runtime.ts'
 import { ERROR_SCHEMA } from './shared.ts'
 
 const OUTPUT_SCHEMA = {
@@ -22,11 +22,11 @@ const OUTPUT_SCHEMA = {
  * @param runtime - the runtime.
  * @returns the tool definition.
  */
-export function makeReproCheckTool(runtime: ReproAuditRuntime) {
+export function makeReproCheckTool(runtime: OfflineDepsRuntime) {
   return defineTool({
     name: 'repro_check',
     description: [
-      'Compare a recorded reproducibility manifest with the project as it is now (dsh-repro-audit).',
+      'Compare a recorded reproducibility manifest with the project as it is now (dsh-offline-deps).',
       '',
       'Reports artifacts that changed, disappeared or were added — data, lockfiles, environment pins, figures, notebooks, seeds and commands — and downgrades the level when anything that the manifest recorded no longer matches.',
     ].join('\n'),

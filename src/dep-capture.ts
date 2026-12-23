@@ -3,7 +3,7 @@
  *
  * 只匹配已知包管理器的安装子命令，避免把普通 shell 命令误判为依赖下载。
  * 事件监听器只负责识别，不执行任何命令。
- * @module dsh-repro-audit/dep-capture
+ * @module dsh-offline-deps/dep-capture
  */
 
 import path from 'node:path'

@@ -3,15 +3,15 @@
  *
  * Five exact routes are registered through `connection.fetch.register` on
  * DSH 0.3+, falling back to `webServer.register` on DSH 0.2.1-rc.5:
- *   GET  /api/repro-audit/state   — live config + index summary + dependency rows
- *   POST /api/repro-audit/entries — fuzzy-filtered, paginated dependency rows
- *   POST /api/repro-audit/config  — persist config via configEditor.edit
- *   POST /api/repro-audit/archive — manually archive + index a project
+ *   GET  /api/offline-deps/state   — live config + index summary + dependency rows
+ *   POST /api/offline-deps/entries — fuzzy-filtered, paginated dependency rows
+ *   POST /api/offline-deps/config  — persist config via configEditor.edit
+ *   POST /api/offline-deps/archive — manually archive + index a project
  *
  * Every registration goes through ctx.effect and returns a disposer. Config
  * writes are validated against the known schema keys before persistence so
  * corrupt input fails loudly with a readable error.
- * @module dsh-repro-audit/host-api
+ * @module dsh-offline-deps/host-api
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -22,7 +22,7 @@ import { backfillSessionInstalls } from './session-archive.ts'
 import { decorateEntries, loadSessionTitles, type DisplayEntry } from './session-titles.ts'
 
 /** Route prefix shared with the client half. */
-export const API_PREFIX = '/api/repro-audit'
+export const API_PREFIX = '/api/offline-deps'
 
 /** Config keys the settings page is allowed to write. */
 const WRITABLE_KEYS = [
@@ -254,8 +254,8 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
         await configEditor.edit(entry, (current: Record<string, unknown>) => ({ ...current, ...patch }))
       } else if (typeof settingsForms?.update === 'function' && typeof settingsForms.describe === 'function') {
         // DSH 0.2.x exposes settings.update(ns, patch) instead of configEditor.edit.
-        const descriptor = settingsForms.describe().find(item => item.ns.includes('repro-audit'))
-        if (descriptor === undefined) return json({ ok: false, error: 'repro-audit settings namespace is unavailable' }, 503)
+        const descriptor = settingsForms.describe().find(item => item.ns.includes('offline-deps'))
+        if (descriptor === undefined) return json({ ok: false, error: 'offline-deps settings namespace is unavailable' }, 503)
         await settingsForms.update(descriptor.ns, patch, descriptor.revision)
       } else {
         return json({ ok: false, error: 'configuration editor is unavailable on this host' }, 503)
@@ -349,7 +349,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
         methods: route.methods,
         requestBody: 'buffered',
         fetch: safeFetch(route),
-      }), `repro-audit: ${route.path}`))
+      }), `offline-deps: ${route.path}`))
     }
     return true
   }
@@ -384,7 +384,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
           res.writeHead(response.status, Object.fromEntries(response.headers))
           res.end(Buffer.from(await response.arrayBuffer()))
         },
-      }), `repro-audit: ${route.path}`))
+      }), `offline-deps: ${route.path}`))
     }
     return true
   }
@@ -402,7 +402,7 @@ export function mountHostApi(ctx: Context, options: HostApiOptions): void {
       for (const dispose of disposers.splice(0)) dispose()
       mode = undefined
     }
-  }, 'repro-audit: host api')
+  }, 'offline-deps: host api')
 }
 
 export type { WritableKey }

@@ -1,6 +1,6 @@
 /**
- * Config schema and resolution for `dsh-repro-audit`.
- * @module dsh-repro-audit/config
+ * Config schema and resolution for `dsh-offline-deps`.
+ * @module dsh-offline-deps/config
  */
 
 import path from 'node:path'

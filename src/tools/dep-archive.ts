@@ -3,7 +3,7 @@
  *
  * dep_archive 把项目中的 lockfile 复制到归档目录并建立索引；
  * dep_index 查询索引中的依赖名与版本，供离线开发复用。
- * @module dsh-repro-audit/tools/dep-archive
+ * @module dsh-offline-deps/tools/dep-archive
  */
 
 import path from 'node:path'
@@ -38,7 +38,7 @@ export function makeDepArchiveTool(runtime: DependencyArchiveRuntime) {
   return defineTool({
     name: 'dep_archive',
     description: [
-      'Archive dependency lockfiles of a project and rebuild the offline dependency index (dsh-repro-audit).',
+      'Archive dependency lockfiles of a project and rebuild the offline dependency index (dsh-offline-deps).',
       '',
       'Copies every supported lockfile into the configured archive root, parses package names and versions, and records them in index.jsonl. Use dep_index to look them up later without network access. Project code is never executed.',
     ].join('\n'),
@@ -84,7 +84,7 @@ export function makeDepIndexTool(runtime: DependencyArchiveRuntime) {
   return defineTool({
     name: 'dep_index',
     description: [
-      'Look up archived dependencies by name or ecosystem (dsh-repro-audit).',
+      'Look up archived dependencies by name or ecosystem (dsh-offline-deps).',
       '',
       'Reads the offline dependency index built by dep_archive and returns names, versions and source lockfiles. Use it before writing code in an offline environment so you do not have to guess versions or fetch packages again.',
     ].join('\n'),
@@ -130,7 +130,7 @@ export function makeDepBackfillTool(runtime: DependencyArchiveRuntime) {
   return defineTool({
     name: 'dep_backfill',
     description: [
-      'Backfill dependency archives from DSH session logs (dsh-repro-audit).',
+      'Backfill dependency archives from DSH session logs (dsh-offline-deps).',
       '',
       'Replays past install commands recorded in session logs, locates their working directories and copies any lockfile found there into the archive. Use this after installing dependencies in another directory or session and forgetting to archive them. Never executes commands or modifies the original directories.',
     ].join('\n'),
@@ -173,7 +173,7 @@ export function makeDepVaultTool(runtime: DependencyArchiveRuntime) {
   return defineTool({
     name: 'dep_vault',
     description: [
-      'Materialize real, offline-installable dependency packages for an archived lockfile (dsh-repro-audit).',
+      'Materialize real, offline-installable dependency packages for an archived lockfile (dsh-offline-deps).',
       '',
       'Reads a lockfile already copied into the archive root, downloads every referenced tarball with integrity verification, stores the actual package files and builds a standard npm cacache so `npm ci --offline --cache <dir>` works with no network. Python requirements produce a wheelhouse for `pip install --no-index --find-links`. Use it to build or refresh the offline package vault after archiving.',
     ].join('\n'),

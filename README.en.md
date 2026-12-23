@@ -1,6 +1,6 @@
-# Dependency Archive & Offline Index
+# dsh-offline-deps — Dependency Archive & Offline Index
 
-> The package name remains `dsh-repro-audit`, but this version is a **dependency archiving and offline indexing plugin for DeepSeek Harness**.
+> `dsh-offline-deps` (formerly `dsh-repro-audit`) is a **dependency archiving and offline indexing plugin for DeepSeek Harness**. The default archive root keeps the historical `.repro-audit` directory name so existing archives and indexes remain valid.
 
 [简体中文](README.md) · Chinese is the default README (GitHub repository home and npm package page)
 
@@ -43,8 +43,8 @@ Packages lacking `integrity` or failing verification are skipped and reported in
 ### Install
 
 ```sh
-dsh plugin --profile <name> add dsh-repro-audit
-dsh --profile <name> --dump-config | grep dsh-repro-audit
+dsh plugin --profile <name> add dsh-offline-deps
+dsh --profile <name> --dump-config | grep dsh-offline-deps
 ```
 
 Requires Node `>=18.0.0` (ESM only) and DeepSeek Harness `>=0.2.1-rc.5 <0.4.0-0`. Zero runtime dependencies; `dsh-research-core` is no longer needed, and the plugin mounts through Cordis.
@@ -83,7 +83,7 @@ Offline, `dep_index` can still look up archived package names and versions witho
 | Actions | Save settings, reload, archive now, backfill from sessions, refresh, load more |
 | Index table | Name / version / ecosystem / source / project; fuzzy search, deduplicated count alongside raw row count, click Project to copy |
 
-The page talks to the host through `/api/repro-audit/*`, and configuration changes are persisted through `configEditor.edit` on 0.3.x or `settings.update` on 0.2.x. If a running host still loads an older build without the paging route, the page falls back to client-side deduplication, filtering and paging over `GET /state`, and prompts to restart DSH for full-index search.
+The page talks to the host through `/api/offline-deps/*`, and configuration changes are persisted through `configEditor.edit` on 0.3.x or `settings.update` on 0.2.x. If a running host still loads an older build without the paging route, the page falls back to client-side deduplication, filtering and paging over `GET /state`, and prompts to restart DSH for full-index search.
 
 ## Tools at a glance
 
@@ -144,11 +144,11 @@ Five routes back the settings page, all registered through `connection.fetch.reg
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/repro-audit/state` | Live config, index summary, dependency rows and session title map |
-| `POST` | `/api/repro-audit/entries` | Fuzzy-filtered, paginated dependency rows |
-| `POST` | `/api/repro-audit/config` | Validate and persist writable settings |
-| `POST` | `/api/repro-audit/archive` | Manual archive; `backfill: true` also replays session logs |
-| `POST` | `/api/repro-audit/backfill` | Session-log backfill only |
+| `GET` | `/api/offline-deps/state` | Live config, index summary, dependency rows and session title map |
+| `POST` | `/api/offline-deps/entries` | Fuzzy-filtered, paginated dependency rows |
+| `POST` | `/api/offline-deps/config` | Validate and persist writable settings |
+| `POST` | `/api/offline-deps/archive` | Manual archive; `backfill: true` also replays session logs |
+| `POST` | `/api/offline-deps/backfill` | Session-log backfill only |
 
 ## Configuration
 

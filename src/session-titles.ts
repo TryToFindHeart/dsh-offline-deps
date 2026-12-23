@@ -6,7 +6,7 @@
  * missing titles fall back to the session-flow index and then to the first
  * user message in the compressed session log. The module formats a project
  * label ("<title> <short code>") for the settings table.
- * @module dsh-repro-audit/session-titles
+ * @module dsh-offline-deps/session-titles
  */
 
 import { open, readdir, readFile, stat } from 'node:fs/promises'

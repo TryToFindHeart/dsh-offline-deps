@@ -5,7 +5,7 @@
  * it. Artifacts map to REP `Artifact` records so a sealed report can bind a
  * claim to "this code, this lockfile, this data file, this seed".
  *
- * @module dsh-repro-audit/manifest
+ * @module dsh-offline-deps/manifest
  */
 
 import { sha256Hex, stableId, type ArtifactKind } from './rep-core.ts'
@@ -239,7 +239,7 @@ export function buildManifest(input: BuildManifestInput): ReproManifest {
   const gaps = gapsOf(scan, git)
   return {
     manifestVersion: 1,
-    generator: { name: 'dsh-repro-audit', version: VERSION },
+    generator: { name: 'dsh-offline-deps', version: VERSION },
     generatedAt: input.generatedAt,
     rootId: input.rootId,
     git,

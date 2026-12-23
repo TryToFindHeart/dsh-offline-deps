@@ -1,15 +1,15 @@
 {
-  "name": "dsh-repro-audit",
+  "name": "dsh-offline-deps",
   "version": "0.1.19",
   "description": "Dependency archive and offline index for DeepSeek Harness: automatically archives AI-downloaded lockfiles, backfills from session logs, builds real offline package vaults, and provides a browsable settings page and session prompt.",
   "author": "PerryLink contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TryToFindHeart/dsh-repro-audit.git"
+    "url": "git+https://github.com/TryToFindHeart/dsh-offline-deps.git"
   },
-  "homepage": "https://github.com/TryToFindHeart/dsh-repro-audit#readme",
+  "homepage": "https://github.com/TryToFindHeart/dsh-offline-deps#readme",
   "bugs": {
-    "url": "https://github.com/TryToFindHeart/dsh-repro-audit/issues"
+    "url": "https://github.com/TryToFindHeart/dsh-offline-deps/issues"
   },
   "private": false,
   "type": "module",

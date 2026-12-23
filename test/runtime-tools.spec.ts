@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resolveConfig } from '../src/config.ts'
 import type { ReproManifest } from '../src/manifest.ts'
 import { validateRep } from '../src/rep-core.ts'
-import { ReproAuditRuntime, ReproError } from '../src/runtime.ts'
+import { OfflineDepsRuntime, ReproError } from '../src/runtime.ts'
 import { makeReproCardTool } from '../src/tools/repro-card.ts'
 import { makeReproCheckTool } from '../src/tools/repro-check.ts'
 import { makeReproManifestTool } from '../src/tools/repro-manifest.ts'
@@ -51,8 +51,8 @@ afterEach(async () => {
 })
 
 /** Build a runtime over the fixtures. */
-function runtime(): ReproAuditRuntime {
-  return new ReproAuditRuntime({ config: resolveConfig({ workspaceRoot: workspace, root: store }), now: () => AT })
+function runtime(): OfflineDepsRuntime {
+  return new OfflineDepsRuntime({ config: resolveConfig({ workspaceRoot: workspace, root: store }), now: () => AT })
 }
 
 const EXEC = {} as never
@@ -71,7 +71,7 @@ describe('runtime', () => {
     const alias = path.join(tmpdir(), `repro-ws-alias-${process.pid}-${Date.now()}`)
     await symlink(workspace, alias, 'dir')
     try {
-      const rt = new ReproAuditRuntime({ config: resolveConfig({ workspaceRoot: alias, root: path.join(alias, 'store-inside') }), now: () => AT })
+      const rt = new OfflineDepsRuntime({ config: resolveConfig({ workspaceRoot: alias, root: path.join(alias, 'store-inside') }), now: () => AT })
       await rt.manifest()
       const second = await rt.manifest()
       const leaked = second.manifest.artifacts.map(artifact => artifact.path ?? '').filter(item => item.startsWith('store-inside/'))
@@ -130,7 +130,7 @@ describe('runtime', () => {
   })
 
   it('does not scan its own record store when it lives inside the project', async () => {
-    const inside = new ReproAuditRuntime({ config: resolveConfig({ workspaceRoot: workspace, root: path.join(workspace, 'store-inside') }), now: () => AT })
+    const inside = new OfflineDepsRuntime({ config: resolveConfig({ workspaceRoot: workspace, root: path.join(workspace, 'store-inside') }), now: () => AT })
     await inside.manifest()
     const second = await inside.manifest()
     expect(second.manifest.artifacts.some(artifact => artifact.path?.startsWith('store-inside/'))).toBe(false)
@@ -138,7 +138,7 @@ describe('runtime', () => {
     expect(drift.findings.some(finding => finding.path?.startsWith('store-inside/'))).toBe(false)
 
     // root === project: records/ is the only generated directory to exclude.
-    const atProjectRoot = new ReproAuditRuntime({ config: resolveConfig({ workspaceRoot: workspace, root: workspace }), now: () => AT })
+    const atProjectRoot = new OfflineDepsRuntime({ config: resolveConfig({ workspaceRoot: workspace, root: workspace }), now: () => AT })
     await atProjectRoot.manifest()
     const secondAtRoot = await atProjectRoot.manifest()
     expect(secondAtRoot.manifest.artifacts.some(artifact => artifact.path?.startsWith('records/'))).toBe(false)

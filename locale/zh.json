@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "复现审计",
-    "description": "别人能复现这项分析吗——以及从你记录至今，有没有东西发生漂移？有界只读扫描记录 commit、lockfile、环境、数据哈希、图表、seed 与运行命令。"
+    "title": "离线依赖",
+    "description": "把 AI 下载的依赖、lockfile 与真实安装包统一归档，建立离线索引，支持从会话日志回溯补档与离线重装。"
   },
   "settings": {
     "nav": "依赖归档",

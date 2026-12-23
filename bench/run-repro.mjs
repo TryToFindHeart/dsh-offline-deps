@@ -257,15 +257,15 @@ if (summary.byDrift !== undefined && !sameCounts(summary.byDrift, byDrift)) fail
 
 const libFile = path.join(root, 'lib', 'index.js')
 if (!existsSync(libFile)) fail('lib/index.js is missing; run `pnpm run build` first')
-let ReproAuditRuntime
+let OfflineDepsRuntime
 let resolveConfig
 try {
-  ;({ ReproAuditRuntime, resolveConfig } = await import(pathToFileURL(libFile).href))
+  ;({ OfflineDepsRuntime, resolveConfig } = await import(pathToFileURL(libFile).href))
 } catch (error) {
   fail(`cannot load lib/index.js (${error.message}); run \`pnpm run build\` first`)
 }
-if (typeof ReproAuditRuntime !== 'function' || typeof resolveConfig !== 'function') {
-  fail('lib/index.js does not export ReproAuditRuntime/resolveConfig')
+if (typeof OfflineDepsRuntime !== 'function' || typeof resolveConfig !== 'function') {
+  fail('lib/index.js does not export OfflineDepsRuntime/resolveConfig')
 }
 
 // ── git helpers ─────────────────────────────────────────────────────────────
@@ -386,7 +386,7 @@ for (const item of cases) {
     const env = gitEnvironment(gitConfigFile)
     await prepareGit(item, project, env, base)
 
-    const runtime = new ReproAuditRuntime({
+    const runtime = new OfflineDepsRuntime({
       config: resolveConfig({ root: store, workspaceRoot: base }),
       now: () => new Date(fixedNow),
     })
@@ -558,7 +558,7 @@ const results = {
   datasetVersion: summary.version,
   plugin: { name: packageJson.name, version: packageJson.version },
   command: 'pnpm run bench:repro',
-  call: 'ReproAuditRuntime.manifest({ path: "project" }) then ReproAuditRuntime.check({ manifest, path: "project" })',
+  call: 'OfflineDepsRuntime.manifest({ path: "project" }) then OfflineDepsRuntime.check({ manifest, path: "project" })',
   fixture: {
     gitUser: fixtureGitUser,
     workspace: 'one fresh mkdtemp per case; project in <temp>/project and records in <temp>/store',
@@ -637,11 +637,11 @@ const failureSection =
     : ['', '## Failures', '', ...results.failures.map(failure => `- \`${failure.id}\`: ${failure.reasons.join('; ')}`), ''].join('\n')
 
 const markdown = [
-  '# dsh-repro-audit benchmark: repro',
+  '# dsh-offline-deps benchmark: repro',
   '',
   `- Dataset: \`${summary.dataset}\` v${summary.version} (${total} synthetic recipe cases)`,
   `- Plugin: \`${packageJson.name}\` v${packageJson.version}`,
-  `- Call: \`ReproAuditRuntime.manifest({ path: "project" })\` then \`ReproAuditRuntime.check({ manifest, path: "project" })\``,
+  `- Call: \`OfflineDepsRuntime.manifest({ path: "project" })\` then \`OfflineDepsRuntime.check({ manifest, path: "project" })\``,
   '- Command: `pnpm run bench:repro`',
   `- Fixtures: one fresh \`mkdtemp\` per case; git identity \`${fixtureGitUser}\`; drift applied after the manifest`,
   `- Cases passed: **${passed}/${total} (${percent(passed / total)})**`,

@@ -1,10 +1,10 @@
-# dsh-repro-audit bundle patch: mount dependency archiving, offline indexing and the settings page.
+# dsh-offline-deps bundle patch: mount dependency archiving, offline indexing and the settings page.
 #
 # Every key below is a Config field (Schemastery schema); invalid values fail the
 # profile load loudly. Project code is read-only; only the archive root is written.
 - insert:
-    - id: perrylink-repro-audit
-      name: dsh-repro-audit
+    - id: perrylink-offline-deps
+      name: dsh-offline-deps
       config:
         enabled: true
         root: .repro-audit

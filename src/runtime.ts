@@ -4,7 +4,7 @@
  * `git rev-parse` / `git status --porcelain` are the only subprocesses started,
  * with a short timeout and no shell. Project code is never executed.
  *
- * @module dsh-repro-audit/runtime
+ * @module dsh-offline-deps/runtime
  */
 
 import { execFile } from 'node:child_process'
@@ -40,8 +40,8 @@ export interface ManifestResult {
   readonly recordPath: string
 }
 
-/** Options for {@link ReproAuditRuntime}. */
-export interface ReproAuditRuntimeOptions {
+/** Options for {@link OfflineDepsRuntime}. */
+export interface OfflineDepsRuntimeOptions {
   readonly config: ResolvedConfig
   readonly now?: () => Date
 }
@@ -101,11 +101,11 @@ export async function gitEvidence(root: string): Promise<GitEvidence> {
 }
 
 /** The runtime. */
-export class ReproAuditRuntime {
+export class OfflineDepsRuntime {
   readonly config: ResolvedConfig
   readonly #now: () => Date
 
-  constructor(options: ReproAuditRuntimeOptions) {
+  constructor(options: OfflineDepsRuntimeOptions) {
     this.config = options.config
     this.#now = options.now ?? (() => new Date())
   }
@@ -167,9 +167,9 @@ export class ReproAuditRuntime {
     const manifest = buildManifest({ rootId: directory.id === '.' ? path.basename(directory.absolute) : directory.id, generatedAt: this.iso(), scan, git })
     const record: ResearchRecord = {
       schemaVersion: 1,
-      recordId: stableId('rec', ['repro-audit', manifest.rootId, manifest.generatedAt]),
+      recordId: stableId('rec', ['offline-deps', manifest.rootId, manifest.generatedAt]),
       createdAt: manifest.generatedAt,
-      generator: { name: 'dsh-repro-audit', version: VERSION },
+      generator: { name: 'dsh-offline-deps', version: VERSION },
       snapshots: [],
       evidence: [],
       claims: [],
